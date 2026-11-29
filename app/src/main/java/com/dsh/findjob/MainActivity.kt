@@ -36,9 +36,11 @@ class MainActivity : Activity() {
     private lateinit var engine: Engine
     private val main = Handler(Looper.getMainLooper())
     private var browserShown = false
+    private var evalWatcher: android.os.FileObserver? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (BuildConfig.DEBUG && savedInstanceState == null) watchEval();
         super.onCreate(savedInstanceState)
         engine = Engine(this)
 
@@ -119,6 +121,39 @@ class MainActivity : Activity() {
         Notify.ensureChannel(this)
     }
 
+    private fun appendDiag(s: String) {
+        try {
+            val f = java.io.File(filesDir, "diag.txt")
+            if (f.length() > 300_000) f.delete()
+            f.appendText(s + "\n")
+        } catch (e: Exception) {}
+    }
+
+    // debug builds only: write JS into files/eval.js and it runs in the UI WebView
+    private fun watchEval() {
+        try {
+            val dir = filesDir
+            val f = java.io.File(dir, "eval.js")
+            if (f.exists()) f.delete()
+            val obs = object : android.os.FileObserver(dir.absolutePath, android.os.FileObserver.CLOSE_WRITE) {
+                override fun onEvent(event: Int, path: String?) {
+                    if (path != "eval.js") return
+                    val code = try { f.readText() } catch (e: Exception) { return }
+                    try { f.delete() } catch (e: Exception) {}
+                    main.post {
+                        try {
+                            ui.evaluateJavascript(code) { r -> appendDiag("EVAL_RESULT " + r) }
+                        } catch (e: Exception) {
+                            appendDiag("EVAL_ERR " + e)
+                        }
+                    }
+                }
+            }
+            obs.startWatching()
+            evalWatcher = obs
+        } catch (e: Exception) {}
+    }
+
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun barButton(text: String, onClick: () -> Unit): TextView {
@@ -146,11 +181,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun diag(s: String) {
-            try {
-                val f = java.io.File(filesDir, "diag.txt")
-                if (f.length() > 200_000) f.delete()
-                f.appendText(s + "\n")
-            } catch (e: Exception) {}
+            appendDiag(s)
         }
     }
 

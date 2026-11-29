@@ -14,6 +14,7 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    buildFeatures { buildConfig = true }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

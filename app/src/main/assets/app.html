@@ -189,6 +189,18 @@ function J(m, a){
 function Q(s){ return s==null?"":String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]}) }
 function toast(t){ var el=document.getElementById("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(el._t); el._t=setTimeout(function(){el.classList.remove("on")},1800); }
 function $(id){ return document.getElementById(id) }
+function on(id, ev, fn){
+  var el = document.getElementById(id);
+  if (!el) { dlog("MISSING_ELEM " + id); return null; }
+  try { el[ev] = fn; } catch(e) { dlog("BIND_FAIL " + id + " " + e); }
+  return el;
+}
+function probeSelf(){
+  var a = $("#go"), b = document.getElementById("go");
+  dlog("PROBE typeof=" + typeof $ + " a=" + (a ? a.tagName + "#" + a.id : "null") +
+       " b=" + (b ? b.tagName + "#" + b.id : "null") + " same=" + (a === b) +
+       " fn=" + String($).slice(0, 90));
+}
 
 function boot(){
   try { bootInner(); } catch(e) { dlog("BOOT_THROW " + e); showErr("启动失败：" + e); }
@@ -394,14 +406,14 @@ function init(){
     };
   });
   dlog("S1");
-  $("#go").onclick = function(){
+  on("go", "onclick", function(){
     S.kw = $("#kw").value.trim(); S.city = $("#city").value;
     if (!S.kw) { toast("先填岗位关键词"); return; }
     if (!S.ids.length) { toast("至少打开一个渠道"); return; }
     J("saveSettings", {kw:S.kw, city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
     setProgress(0,1,"准备中");
     J("search", {kw:S.kw, city:S.city, ids:S.ids});
-  };
+  });
   dlog("S2");
   $("#poolSeg").querySelectorAll("button").forEach(function(b){
     b.onclick = function(){
@@ -412,11 +424,11 @@ function init(){
     };
   });
   dlog("S3");
-  $("#poolKw").oninput = function(){ refreshPool(); };
+  on("poolKw", "oninput", function(){ refreshPool(); });
   dlog("S4");
-  $("#poolSort").onchange = function(){ refreshPool(); };
+  on("poolSort", "onchange", function(){ refreshPool(); });
   dlog("S5");
-  $("#chAdd").onclick = function(){
+  on("chAdd", "onclick", function(){
     var n = $("#chName").value.trim(), u = $("#chUrl").value.trim();
     if (!n || !u) { toast("名称和网址都要填"); return; }
     var id = "c_"+Date.now();
@@ -424,9 +436,9 @@ function init(){
     S.channels.push({id:id,name:n,tpl:u,enabled:true,kind:"custom"});
     $("#chName").value=""; $("#chUrl").value="";
     renderChannels(); toast("渠道已添加");
-  };
+  });
   dlog("S6");
-  $("#mSave").onclick = function(){
+  on("mSave", "onclick", function(){
     S.city = $("#mCity").value;
     S.minK = parseInt($("#mMinK").value||"0",10)||0;
     S.exclude = $("#mEx").value;
@@ -434,33 +446,34 @@ function init(){
     J("saveSettings", {kw:$("#kw").value.trim(), city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
     $("#city").value = S.city;
     toast("已保存");
-  };
+  });
   dlog("S7");
-  $("#mAuto").onclick = function(){
+  on("mAuto", "onclick", function(){
     S.autoRefresh = !S.autoRefresh;
     $("#mAuto").classList.toggle("on", S.autoRefresh);
     J("saveSettings", {kw:$("#kw").value.trim(), city:$("#city").value||S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
     toast(S.autoRefresh? "已开启：每4小时巡检一次（需保留通知权限）":"已关闭巡检");
-  };
+  });
   dlog("S8");
-  $("#mClear").onclick = function(){
+  on("mClear", "onclick", function(){
     if (!confirm("清空岗位池？收藏和已投记录也会一起清掉。")) return;
     J("clear");
     refreshPool(); toast("已清空");
-  };
+  });
   dlog("S9");
-  $("#mShare").onclick = function(){
+  on("mShare", "onclick", function(){
     var arr = J("list",{status:-1,kw:"",sort:"score"})||[];
     if (!arr.length) { toast("岗位池是空的"); return; }
     var txt = "我的岗位池（共"+arr.length+"条）\n" + arr.slice(0,20).map(function(j,i){return (i+1)+". "+j.title+" | "+(j.salary||"")+" | "+(j.company||"")+" ["+j.source+"]"}).join("\n");
     J("share",{text:txt});
-  };
+  });
     window.__dsh = function(type, d){
       if (type==="progress") onProgress(d);
       else if (type==="channel") onChannel(d);
       else if (type==="done") onDone(d);
       else if (type==="collect") onCollect(d);
     };
+    probeSelf();
     dlog("INIT bound nav/go/pool");
     boot();
   } catch(e) { dlog("INIT_THROW " + e + " STACK " + (e && e.stack ? e.stack.split("\n").slice(0,4).join(" | ") : "")); showErr("初始化失败：" + e); }
