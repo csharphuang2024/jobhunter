@@ -62,7 +62,16 @@ class MainActivity : Activity() {
         ui.setBackgroundColor(0xFFF5F6F8.toInt())
         ui.addJavascriptInterface(Bridge(), "JH")
         ui.webChromeClient = WebChromeClient()
-        ui.webViewClient = WebViewClient()
+        ui.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, url: android.net.Uri?): Boolean {
+                val u = url?.toString() ?: return true
+                if (u.startsWith("file:///android_asset/")) {
+                    view?.loadUrl(u); return true
+                }
+                openBrowser(u)
+                return true
+            }
+        }
         root.addView(ui, FrameLayout.LayoutParams(-1, -1))
 
         bar = LinearLayout(this)
@@ -90,7 +99,6 @@ class MainActivity : Activity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
         browser.setBackgroundColor(Color.WHITE)
-        browser.addJavascriptInterface(Bridge(), "JH")
         browser.webChromeClient = WebChromeClient()
         browser.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {

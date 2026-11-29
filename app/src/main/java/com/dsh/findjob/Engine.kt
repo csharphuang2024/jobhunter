@@ -81,6 +81,7 @@ class Engine(private val ctx: Context) {
 
     private var web: WebView? = null
     private var doneFlag = false
+    private var retried = false
     private var searchToken = 0
 
     companion object {
@@ -166,89 +167,112 @@ class Engine(private val ctx: Context) {
     // ---------------- crawling ----------------
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureWeb(): WebView {
-        var w = web
-        if (w == null) {
-            w = WebView(ctx.applicationContext)
-            w.settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                cacheMode = WebSettings.LOAD_DEFAULT
-                userAgentString = UA
-                loadWithOverviewMode = true
-                useWideViewPort = true
-                javaScriptCanOpenWindowsAutomatically = true
-                setSupportZoom(true)
-                builtInZoomControls = false
-                mediaPlaybackRequiresUserGesture = false
-            }
-            w.setBackgroundColor(0x00000000)
-            w.layoutParams = ViewGroup.LayoutParams(1, 1)
-            try { host?.addView(w) } catch (e: Exception) {}
-            web = w
+        web?.let { return it }
+        val w = WebView(ctx.applicationContext)
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            userAgentString = UA
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            javaScriptCanOpenWindowsAutomatically = true
+            mediaPlaybackRequiresUserGesture = false
         }
+        w.setBackgroundColor(0x00000000)
+        w.layoutParams = ViewGroup.LayoutParams(1, 1)
+        try { host?.addView(w) } catch (e: Exception) {}
+        web = w
         return w
     }
 
+    private var pendingCb: ((String) -> Unit)? = null
+    private var timeoutRunnable: Runnable? = null
+
+    private val SCROLL_JS =
+        "(function(){var n=0,t=setInterval(function(){window.scrollBy(0,800);n++;if(n>5){clearInterval(t);}},120)})()"
+
+    private val PROBE_JS =
+        "(function(){var t=(document.body&&document.body.innerText)||'';" +
+        "var sig=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|面议|薪资)/.test(t)?1:0;" +
+        "return (sig?10000:0)+t.length})()"
+
     fun crawl(url: String, timeoutMs: Long = 35000, cb: (String) -> Unit) {
         main.post {
+            pendingCb = cb
             doneFlag = false
-            val w = ensureWeb()
-            val guard = Runnable { if (!doneFlag) { doneFlag = true; cb("") } }
-            main.postDelayed(guard, timeoutMs)
-
-            fun scrollAndExtract() {
-                if (doneFlag) return
-                w.evaluateJavascript(
-                    "(function(){var n=0,t=setInterval(function(){window.scrollBy(0,800);n++;if(n>5){clearInterval(t);}},120)})()",
-                    null
-                )
-                main.postDelayed({
-                    if (doneFlag) return
-                    val wrapped = "(function(){var __r=" + extractor + ";return __r;})()"
-                    try {
-                        w.evaluateJavascript(wrapped) { raw ->
-                            if (!doneFlag) {
-                                doneFlag = true
-                                main.removeCallbacks(guard)
-                                cb(decodeJs(raw))
-                            }
-                        }
-                    } catch (e: Exception) {
-                        if (!doneFlag) { doneFlag = true; cb("") }
-                    }
-                }, 1500)
-            }
-
-            fun waitReady(tries: Int) {
-                if (doneFlag) return
-                try {
-                    w.evaluateJavascript("(function(){var b=document.body;return b?(b.innerText||'').length:0})()") { raw ->
-                        if (doneFlag) return@evaluateJavascript
-                        val n = raw.trim('"').toDoubleOrNull()?.toInt() ?: 0
-                        if (n > 150 || tries >= 14) scrollAndExtract()
-                        else main.postDelayed({ waitReady(tries + 1) }, 700)
-                    }
-                } catch (e: Exception) {
-                    scrollAndExtract()
-                }
-            }
-
-            w.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url2: String?) {
-                    if (doneFlag) return
-                    main.postDelayed({ waitReady(0) }, 1500)
-                }
-                override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
-                    if (!doneFlag) { doneFlag = true; cb("") }
-                }
-            }
+            retried = false
             try {
+                val w = ensureWeb()
+                val guard = Runnable { failCrawl() }
+                timeoutRunnable = guard
+                main.postDelayed(guard, timeoutMs)
+                w.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url2: String?) {
+                        if (doneFlag) return
+                        main.postDelayed({ probeReady(w, 0) }, 1500)
+                    }
+                    override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
+                        failCrawl()
+                    }
+                }
                 w.stopLoading()
                 w.loadUrl(url)
             } catch (e: Exception) {
-                if (!doneFlag) { doneFlag = true; cb("") }
+                failCrawl()
             }
+        }
+    }
+
+    private fun failCrawl() {
+        if (doneFlag) return
+        doneFlag = true
+        timeoutRunnable?.let { main.removeCallbacks(it) }
+        val cb = pendingCb
+        pendingCb = null
+        cb?.invoke("")
+    }
+
+    private fun probeReady(w: WebView, tries: Int) {
+        if (doneFlag) return
+        try {
+            w.evaluateJavascript(PROBE_JS) { raw ->
+                if (doneFlag) return@evaluateJavascript
+                val n = raw.trim('"').toDoubleOrNull()?.toInt() ?: 0
+                if (n >= 10000 || tries >= 12) scrollThenExtract(w)
+                else main.postDelayed({ probeReady(w, tries + 1) }, 800)
+            }
+        } catch (e: Exception) {
+            scrollThenExtract(w)
+        }
+    }
+
+    private fun scrollThenExtract(w: WebView) {
+        if (doneFlag) return
+        try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
+        main.postDelayed({ extractNow(w) }, 1500)
+    }
+
+    private fun extractNow(w: WebView) {
+        if (doneFlag) return
+        try {
+            w.evaluateJavascript("(function(){var __r=" + extractor + ";return __r;})()") { raw ->
+                if (doneFlag) return@evaluateJavascript
+                val body = decodeJs(raw)
+                if (body.contains("\"items\":[]") && !retried) {
+                    retried = true
+                    main.postDelayed({ extractNow(w) }, 2500)
+                } else {
+                    doneFlag = true
+                    timeoutRunnable?.let { main.removeCallbacks(it) }
+                    val cb = pendingCb
+                    pendingCb = null
+                    cb?.invoke(body)
+                }
+            }
+        } catch (e: Exception) {
+            failCrawl()
         }
     }
 
