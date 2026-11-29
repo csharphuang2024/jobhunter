@@ -375,7 +375,15 @@ function renderMe(){
   $("#mGreet").value = S.greet||"";
   $("#mAuto").classList.toggle("on", !!S.autoRefresh);
 }
-document.addEventListener("DOMContentLoaded", function(){
+function init(){
+  try {
+    var sec = document.getElementById("p-search");
+    dlog("INIT go=" + !!document.getElementById("go") + " kw=" + !!document.getElementById("kw") +
+         " city=" + !!document.getElementById("city") + " sec=" + !!sec +
+         " secLen=" + (sec ? sec.innerHTML.length : -1) +
+         " bodyKids=" + document.body.children.length +
+         " qs=" + document.querySelectorAll("#go").length +
+         " ids=" + Array.prototype.slice.call(document.querySelectorAll("[id]")).map(function(e){return e.id}).join("|").slice(0,300));
   document.querySelectorAll("nav a").forEach(function(a){
     a.onclick = function(){
       document.querySelectorAll("nav a").forEach(function(x){x.classList.remove("on")});
@@ -438,14 +446,18 @@ document.addEventListener("DOMContentLoaded", function(){
     var txt = "我的岗位池（共"+arr.length+"条）\n" + arr.slice(0,20).map(function(j,i){return (i+1)+". "+j.title+" | "+(j.salary||"")+" | "+(j.company||"")+" ["+j.source+"]"}).join("\n");
     J("share",{text:txt});
   };
-  window.__dsh = function(type, d){
-    if (type==="progress") onProgress(d);
-    else if (type==="channel") onChannel(d);
-    else if (type==="done") onDone(d);
-    else if (type==="collect") onCollect(d);
-  };
-  boot();
-});
+    window.__dsh = function(type, d){
+      if (type==="progress") onProgress(d);
+      else if (type==="channel") onChannel(d);
+      else if (type==="done") onDone(d);
+      else if (type==="collect") onCollect(d);
+    };
+    dlog("INIT bound nav/go/pool");
+    boot();
+  } catch(e) { dlog("INIT_THROW " + e); showErr("初始化失败：" + e); }
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+else init();
 </script>
 </body>
 </html>
