@@ -180,6 +180,7 @@ window.onerror = function(mm, src, l, c){ dlog("JSERR " + mm + " @" + l + ":" + 
 dlog("start JH=" + (typeof window.JH) + " proto=" + (window.JH ? typeof window.JH.api : "n/a"));
 var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:""};
 var curJobs = [];
+var chStats = {};
 var lastSummary = null;
 
 function J(m, a){
@@ -304,15 +305,26 @@ function setProgress(done, total, name){
 }
 function onProgress(d){ setProgress(d.i, d.n, d.name); }
 function onChannel(d){
-  var line = d.name+"："+(d.found||0)+" 条"+(d.blocked?"（触发验证）":"")+(d.login?"（要登录）":"");
-  toast(line);
+  chStats[d.id] = d;
+  if (d.blocked) toast(d.name + "：触发验证，建议到「打开站点」手动过一下");
+  else if (d.login) toast(d.name + "：需要登录，先到「渠道」里登录一次");
+  else toast(d.name + "：" + (d.found||0) + " 条");
 }
 function onDone(d){
   lastSummary = d;
   setProgress(0,0,"");
   if (d.error) { toast(d.error); return; }
   var box = $("#results");
-  box.innerHTML = '<div class="empty">本次新增 '+d.newCount+' 个候选 · 岗位池共 '+d.total+' 条<br>点下方「岗位池」查看、筛选、投递</div>';
+  var rows = Object.keys(chStats).map(function(id){
+    var c = chStats[id];
+    var tag = c.blocked ? '<span class="src" style="color:#b06000;background:#fef1e6">触发验证</span>'
+      : c.login ? '<span class="src" style="color:#b06000;background:#fef1e6">需登录</span>'
+      : (c.found ? '<span class="src" style="color:#0f9d58;background:#e6f4ea">'+c.found+' 条</span>' : '<span class="src" style="color:#8a929d">0 条</span>');
+    return '<div class="chrow" style="padding:8px 0"><div class="chhead"><div class="grow"><div class="nm" style="font-size:13.5px">'+Q(c.name)+'</div></div>'+tag+'</div></div>';
+  }).join("");
+  box.innerHTML = '<div class="card"><div class="row" style="margin-bottom:4px"><b style="font-size:14px">本次结果</b><span style="flex:1"></span>' +
+    '<span class="src">新增 '+d.newCount+'</span><span class="src">池中 '+d.total+'</span></div>' + rows +
+    '<div class="hint" style="margin-top:8px">点下方「岗位池」筛选、收藏、打开详情投递。某站 0 条多是没登录或触发验证。</div></div>';
   refreshPool();
   var b = J("boot");
   updateBadge(b.countAll||0, b.countNew||0);
@@ -421,6 +433,7 @@ function init(){
     if (!S.ids.length) { toast("至少打开一个渠道"); return; }
     J("saveSettings", {kw:S.kw, city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
     setProgress(0,1,"准备中");
+    chStats = {};
     J("search", {kw:S.kw, city:S.city, ids:S.ids});
   });
   $("#poolSeg").querySelectorAll("button").forEach(function(b){
