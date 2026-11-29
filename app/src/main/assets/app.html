@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>找活助手</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#15181d;--mut:#7c848f;--line:#e7ebf0;--acc:#1a73e8;--ok:#0f9d58;--warn:#e8710a;--red:#d93025}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{font:15px/1.5 -apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:66px}
+header{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line);padding:9px 14px 7px}
+.brand{font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}
+.brand small{font-weight:400;font-size:11px;color:var(--mut)}
+.badge{background:#e8f0fe;color:var(--acc);border-radius:10px;font-size:11px;padding:1px 7px;font-weight:600}
+.pbar{height:3px;background:#eef1f5;border-radius:2px;margin-top:7px;overflow:hidden;display:none}
+.pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1a73e8,#4f9bff);transition:width .3s}
+main{padding:12px 12px 8px}
+.page{display:none}
+.page.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+h3{margin:0 0 8px;font-size:14px;color:#3b434e;font-weight:600;letter-spacing:.2px}
+input,select,textarea{font:inherit;width:100%;border:1px solid var(--line);background:#fbfcfe;border-radius:10px;padding:10px 12px;color:var(--ink);outline:none}
+input:focus,textarea:focus{border-color:#a9c7fb;background:#fff}
+textarea{min-height:74px;resize:vertical;line-height:1.5}
+button{font:inherit;border:0;border-radius:10px;padding:10px 13px;background:#eef2f8;color:#2b3440;font-weight:600}
+button:active{transform:scale(.98);opacity:.9}
+button.pri{background:var(--acc);color:#fff}
+button.ok{background:#e6f4ea;color:var(--ok)}
+button.warn{background:#fef1e6;color:var(--warn)}
+button.ghost{background:#f4f6f9;color:#4a5462;border:1px solid var(--line)}
+.sm{font-size:12.5px;padding:7px 10px;border-radius:9px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+.chip{border:1px solid var(--line);background:#fff;color:#4a5462;border-radius:20px;padding:6px 12px;font-size:13px}
+.chip.on{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.job{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 12px 9px;margin-bottom:9px;position:relative}
+.job .t{font-weight:650;font-size:15.5px;line-height:1.35;padding-right:78px;word-break:break-all}
+.job .s{position:absolute;right:12px;top:12px;color:var(--ok);font-weight:700;font-size:14px}
+.job .m{color:var(--mut);font-size:12.5px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job .sn{color:#5c6570;font-size:12.5px;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.job .f{display:flex;gap:6px;margin-top:9px;align-items:center;flex-wrap:wrap}
+.job .src{font-size:11px;color:#5f6b7a;background:#f1f4f8;border-radius:6px;padding:2px 6px}
+.job .sc{font-size:11px;color:var(--acc);background:#e8f0fe;border-radius:6px;padding:2px 6px}
+.job.new{border-left:3px solid var(--ok)}
+.empty{color:var(--mut);text-align:center;padding:34px 12px;font-size:13.5px;line-height:1.7}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:20}
+nav a{flex:1;text-align:center;padding:9px 0 8px;color:#8a929d;font-size:11.5px;text-decoration:none}
+nav a b{display:block;font-size:19px;line-height:1.1;font-weight:400}
+nav a.on{color:var(--acc);font-weight:700}
+.tip{background:#fff9e9;border:1px solid #f6e3b4;color:#7a5a12;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.6;margin-bottom:10px}
+.seg{display:flex;background:#eceff4;border-radius:10px;padding:3px;margin-bottom:10px;gap:2px}
+.seg button{flex:1;background:transparent;font-size:13px;padding:8px 4px;border-radius:8px;color:#5a636f;font-weight:600}
+.seg button.on{background:#fff;color:var(--acc);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.chrow{display:flex;align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid #f0f3f7}
+.chrow:last-child{border-bottom:0}
+.chrow .nm{font-weight:600;font-size:14px}
+.chrow .u{font-size:11px;color:var(--mut);word-break:break-all;margin-top:2px}
+.sw{width:44px;height:26px;border-radius:14px;background:#dfe4ea;position:relative;transition:.15s;flex:0 0 auto}
+.sw.on{background:var(--acc)}
+.sw:after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.on:after{left:20px}
+.hint{font-size:12px;color:var(--mut);margin:6px 2px 0;line-height:1.6}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(20,24,29,.9);color:#fff;padding:9px 15px;border-radius:10px;font-size:13px;z-index:99;opacity:0;transition:.2s;pointer-events:none;max-width:86%}
+.toast.on{opacity:1}
+.kv{display:flex;gap:8px;margin-bottom:8px}
+.kv>div{flex:1}
+label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">找活助手 <small>多平台聚合 · 岗位池</small><span class="badge" id="poolBadge">0</span></div>
+  <div class="pbar" id="pbar"><i></i></div>
+</header>
+
+<main>
+  <section class="page on" id="p-search">
+    <div class="card">
+      <div class="kv">
+        <div><label class="lb">岗位关键词</label><input id="kw" placeholder="如 Android / 会计 / 护士"></div>
+      </div>
+      <div class="row" style="gap:8px">
+        <select id="city" style="flex:1"></select>
+        <button class="pri" id="go" style="flex:0 0 auto;min-width:108px">开始搜索</button>
+      </div>
+      <div class="chips" id="srcChips"></div>
+      <div class="hint" id="searchHint">首次使用请先在「渠道」里打开对应站点并登录一次，Cookie 会保留，之后采集才稳定。</div>
+    </div>
+    <div id="results"></div>
+  </section>
+
+  <section class="page" id="p-pool">
+    <div class="seg" id="poolSeg">
+      <button data-s="-1">全部</button><button data-s="0">新</button><button data-s="1">收藏</button>
+      <button data-s="2">已投</button><button data-s="3">忽略</button>
+    </div>
+    <div class="row" style="margin-bottom:10px;gap:8px">
+      <input id="poolKw" placeholder="在岗位池里搜索" style="flex:1">
+      <select id="poolSort" style="flex:0 0 96px"><option value="score">按匹配</option><option value="time">按时间</option></select>
+    </div>
+    <div id="poolList"></div>
+  </section>
+
+  <section class="page" id="p-channels">
+    <div class="card">
+      <h3>内置渠道</h3>
+      <div id="chList"></div>
+      <div class="hint">开关控制是否参与搜索；「打开」进入站点页（可登录、可手动搜索），「采集本页」把当前页解析进岗位池。</div>
+    </div>
+    <div class="card">
+      <h3>添加渠道（企业官网 / 公众号文章 / 其他招聘站）</h3>
+      <input id="chName" placeholder="名称，比如 某某公司招聘" style="margin-bottom:8px">
+      <input id="chUrl" placeholder="网址，支持 {kw} 占位，如 https://x.cn/jobs?q={kw}">
+      <div class="row" style="margin-top:8px">
+        <button class="pri" id="chAdd" style="flex:1">添加渠道</button>
+      </div>
+      <div class="hint">公众号：把「阅读原文」链接或文章链接粘进来，添加后点「打开」，再点「采集本页」即可抽取文内岗位。</div>
+    </div>
+    <div class="card">
+      <h3>大厂招聘官网（一键添加）</h3>
+      <div class="chips" id="presetChips"></div>
+    </div>
+  </section>
+
+  <section class="page" id="p-me">
+    <div class="card">
+      <h3>筛选偏好</h3>
+      <div class="kv"><div><label class="lb">默认城市</label><select id="mCity"></select></div>
+        <div><label class="lb">最低薪资（K）</label><input id="mMinK" type="number" placeholder="0 表示不限"></div></div>
+      <label class="lb">排除词（逗号分隔）</label>
+      <input id="mEx" placeholder="外包,中介,劳务派遣,猎头,保险,贷款">
+      <div style="height:9px"></div>
+      <label class="lb">打招呼语模板</label>
+      <textarea id="mGreet"></textarea>
+      <div class="row" style="margin-top:10px;align-items:center">
+        <div class="grow"><b style="font-size:14px">自动巡检（每 4 小时）</b><div class="hint" style="margin:2px 0 0">后台按默认关键词和城市刷新，发现新岗位发通知</div></div>
+        <div class="sw" id="mAuto"></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="pri" id="mSave" style="flex:1">保存设置</button></div>
+    </div>
+    <div class="card">
+      <h3>岗位池</h3>
+      <div class="row"><button class="ghost" id="mShare" style="flex:1">分享岗位池统计</button><button class="warn" id="mClear" style="flex:1">清空岗位池</button></div>
+    </div>
+    <div class="card">
+      <h3>使用说明与边界</h3>
+      <div class="hint" style="line-height:1.75">
+        1. 本应用只解析各站点对公众展示的岗位页面，登录、验证码都由你在应用内自己完成，不破解、不代登录。<br>
+        2. 不做批量自动投递：自动群发违反平台规则、极易封号，且投递质量差。做法是「聚合筛选 + 一键打开 + 一键复制打招呼语」，发送由你确认。<br>
+        3. 站点改版、风控升级会导致某渠道 0 结果，换「打开」手动浏览后点「采集本页」兜底。<br>
+        4. 简历内容请直接在站点内维护，本应用不存储你的账号密码。
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <a data-p="p-search" class="on"><b>◎</b>找活</a>
+  <a data-p="p-pool"><b>▤</b>岗位池</a>
+  <a data-p="p-channels"><b>⌘</b>渠道</a>
+  <a data-p="p-me"><b>☺</b>我的</a>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:""};
+var curJobs = [];
+var lastSummary = null;
+
+function J(m, a){
+  try { var r = window.JH.api(m, JSON.stringify(a||{})); return JSON.parse(r); }
+  catch(e){ return {}; }
+}
+function Q(s){ return s==null?"":String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]}) }
+function toast(t){ var el=document.getElementById("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(el._t); el._t=setTimeout(function(){el.classList.remove("on")},1800); }
+function $(id){ return document.getElementById(id) }
+
+function boot(){
+  var b = J("boot");
+  if (b.settings) { S = Object.assign(S, b.settings); }
+  if (b.channels) S.channels = b.channels;
+  S.cities = (b.settings && b.settings.cities) || ["北京"];
+  S.ids = S.channels.filter(function(c){return c.enabled}).map(function(c){return c.id});
+  $("#kw").value = S.kw || "";
+  fillCities();
+  renderChips();
+  renderSearch();
+  renderChannels();
+  renderMe();
+  updateBadge(b.countAll||0, b.countNew||0);
+  refreshPool();
+}
+function fillCities(){
+  var sel = $("#city"), m = $("#mCity");
+  sel.innerHTML=""; m.innerHTML="";
+  (S.cities||[]).forEach(function(c){
+    sel.insertAdjacentHTML("beforeend", '<option value="'+Q(c)+'" '+(c===S.city?"selected":"")+'>'+Q(c)+'</option>');
+    m.insertAdjacentHTML("beforeend", '<option value="'+Q(c)+'" '+(c===S.city?"selected":"")+'>'+Q(c)+'</option>');
+  });
+}
+function renderChips(){
+  var box = $("#srcChips"); box.innerHTML="";
+  S.channels.filter(function(c){return c.kind==="builtin"}).forEach(function(c){
+    var on = S.ids.indexOf(c.id)>=0;
+    box.insertAdjacentHTML("beforeend", '<button class="chip '+(on?"on":"")+'" data-id="'+Q(c.id)+'">'+Q(c.name)+'</button>');
+  });
+  box.querySelectorAll(".chip").forEach(function(b){
+    b.onclick = function(){
+      var id=b.dataset.id, i=S.ids.indexOf(id);
+      if(i>=0) S.ids.splice(i,1); else S.ids.push(id);
+      renderChips();
+    };
+  });
+}
+function jobCard(j, inPool){
+  var st = ["新","收藏","已投","忽略"][j.status]||"";
+  var acts = inPool
+    ? '<button class="sm ghost" data-a="open">看详情</button><button class="sm ok" data-a="1">收藏</button><button class="sm ghost" data-a="2">已投</button><button class="sm warn" data-a="3">忽略</button><button class="sm ghost" data-a="0">恢复</button>'
+    : '<button class="sm ghost" data-a="open">看详情</button><button class="sm ok" data-a="1">收藏</button><button class="sm ghost" data-a="greet">打招呼语</button>';
+  return '<div class="job '+(j.status===0?"new":"")+'" data-id="'+Q(j.id)+'">'+
+    '<div class="t">'+Q(j.title)+'</div><div class="s">'+Q(j.salary||"面议")+'</div>'+
+    '<div class="m">'+Q(j.company||"—")+(j.city?" · "+Q(j.city):"")+(j.exp?" · "+Q(j.exp):"")+(j.edu?" · "+Q(j.edu):"")+'</div>'+
+    (j.snippet?'<div class="sn">'+Q(j.snippet)+'</div>':"")+
+    '<div class="f"><span class="src">'+Q(j.source)+'</span>'+(j.score!=null?'<span class="sc">匹配 '+Q(j.score)+'</span>':"")+
+    (inPool?'<span class="sc">'+Q(st)+'</span>':"")+'<span style="flex:1"></span>'+acts+'</div></div>';
+}
+function bindJobs(container, inPool){
+  container.querySelectorAll(".job").forEach(function(el){
+    var id = el.dataset.id;
+    el.querySelectorAll("button[data-a]").forEach(function(b){
+      b.onclick = function(e){
+        e.stopPropagation();
+        var a = b.dataset.a;
+        var job = curJobs.filter(function(x){return x.id===id})[0] || {};
+        if (a==="open") { if(job.url){ J("open",{url:job.url}); } else toast("没有链接"); return; }
+        if (a==="greet") { greet(job); return; }
+        var stn = parseInt(a,10);
+        J("act",{id:id, action:"status", status:stn});
+        if (inPool) refreshPool();
+        else { el.querySelector(".new")||el.classList.remove("new"); toast("已标记为"+["新","收藏","已投","忽略"][stn]); }
+      };
+    });
+  });
+}
+function greet(job){
+  var t = (S.greet||"") + "\n\n岗位：" + (job.title||"") + " " + (job.salary||"") + " · " + (job.company||"");
+  J("copy",{text:t});
+  toast("打招呼语已复制，粘贴到聊天框发送");
+}
+function renderSearch(){
+  var box = $("#results");
+  box.innerHTML = '<div class="empty">输入关键词，点「开始搜索」，会依次打开各渠道页面解析岗位。<br>第一次建议先到「渠道」里各站点登录一次。</div>';
+}
+function updateBadge(all, nw){
+  $("#poolBadge").textContent = (nw>0?"新"+nw+" / ":"") + all;
+}
+function setProgress(done, total, name){
+  var p = $("#pbar");
+  p.style.display = done>0 || name ? "block" : "none";
+  p.querySelector("i").style.width = (total? Math.round(done/total*100):0)+"%";
+  $("#searchHint").textContent = name ? ("正在搜索 "+done+"/"+total+"："+name) : "首次使用请先在「渠道」里打开对应站点并登录一次，Cookie 会保留，之后才稳定。";
+  if (!name) p.style.display="none";
+}
+function onProgress(d){ setProgress(d.i, d.n, d.name); }
+function onChannel(d){
+  var line = d.name+"："+(d.found||0)+" 条"+(d.blocked?"（触发验证）":"")+(d.login?"（要登录）":"");
+  toast(line);
+}
+function onDone(d){
+  lastSummary = d;
+  setProgress(0,0,"");
+  if (d.error) { toast(d.error); return; }
+  var box = $("#results");
+  box.innerHTML = '<div class="empty">本次新增 '+d.newCount+' 个候选 · 岗位池共 '+d.total+' 条<br>点下方「岗位池」查看、筛选、投递</div>';
+  refreshPool();
+  var b = J("boot");
+  updateBadge(b.countAll||0, b.countNew||0);
+  toast("搜索完成：新增 "+d.newCount);
+}
+function onCollect(d){
+  toast(d.found? ("解析到 "+d.found+" 条，入库 "+d.count) : "本页没有解析到岗位");
+  refreshPool();
+}
+function refreshPool(){
+  var q = {status:S.status, kw:$("#poolKw").value||"", sort:$("#poolSort").value||"score"};
+  var arr = J("list", q);
+  curJobs = Array.isArray(arr) ? arr : [];
+  var box = $("#poolList");
+  if (!curJobs.length) { box.innerHTML = '<div class="empty">岗位池为空。先到「找活」搜索，或在渠道页打开站点后「采集本页」。</div>'; return; }
+  box.innerHTML = curJobs.map(function(j){ return jobCard(j, true) }).join("");
+  bindJobs(box, true);
+}
+function renderChannels(){
+  var box = $("#chList"); box.innerHTML="";
+  S.channels.forEach(function(c){
+    var row = document.createElement("div");
+    row.className="chrow";
+    row.innerHTML = '<div class="grow"><div class="nm">'+Q(c.name)+' <span class="src" style="font-size:10px;color:#7c848f;background:#f1f4f8;border-radius:5px;padding:1px 5px">'+(c.kind==="custom"?"自定义":"内置")+'</span></div><div class="u">'+Q(c.tpl)+'</div></div>'+
+      '<div class="sw '+(c.enabled?"on":"")+'" data-id="'+Q(c.id)+'"></div>';
+    box.appendChild(row);
+    var sw = row.querySelector(".sw");
+    sw.onclick = function(){
+      var arr = S.channels.map(function(x){return Object.assign({},x)});
+      arr.forEach(function(x){ if(x.id===c.id) x.enabled = !x.enabled });
+      J("saveChannel", {id:c.id, name:c.name, tpl:c.tpl, enabled: !c.enabled, kind:c.kind});
+      c.enabled = !c.enabled;
+      renderChannels(); renderChips();
+      S.ids = S.channels.filter(function(x){return x.enabled}).map(function(x){return x.id});
+    };
+    var btnRow = document.createElement("div");
+    btnRow.className="chips"; btnRow.style.margin="6px 0 0";
+    btnRow.innerHTML = '<button class="chip">打开站点</button><button class="chip">采集本页</button><button class="chip">删除</button>';
+    var bs = btnRow.querySelectorAll("button");
+    bs[0].onclick = function(){ var u = c.tpl.replace("{kw}", encodeURIComponent($("#kw").value||"") ).replace(/\{(zhipin|jl|p58|area|lagou|city)\}/g,""); J("open",{url:u}); };
+    bs[1].onclick = function(){ J("collect"); };
+    bs[2].onclick = function(){
+      if (c.kind!=="custom") { toast("内置渠道不能删除，可关掉开关"); return; }
+      if (!confirm("删除渠道 "+c.name+"？")) return;
+      J("delChannel",{id:c.id});
+      S.channels = S.channels.filter(function(x){return x.id!==c.id});
+      renderChannels();
+    };
+    row.appendChild(btnRow);
+  });
+  // presets
+  var presets = [
+    ["腾讯招聘","https://careers.tencent.com/search.html?query={kw}"],
+    ["阿里招聘","https://talent.alibaba.com/off-campus/position-list?keyword={kw}"],
+    ["字节跳动","https://jobs.bytedance.com/experienced/position?keywords={kw}"],
+    ["美团招聘","https://zhaopin.meituan.com/web/position?keyword={kw}"],
+    ["京东招聘","https://zhaopin.jd.com/web/job/job_info_list?keyword={kw}"],
+    ["百度招聘","https://talent.baidu.com/jobs/social-list?keyword={kw}"],
+    ["小米招聘","https://hr.xiaomi.com/job?keyword={kw}"],
+    ["华为招聘","https://career.huawei.com/reccampportal/portal5/social-recruitment.html"],
+    ["网易招聘","https://hr.163.com/job-list.html?keyword={kw}"],
+    ["快手招聘","https://zhaopin.kuaishou.cn/recruit/e/#/official/social?keyword={kw}"]
+  ];
+  var pc = $("#presetChips"); pc.innerHTML="";
+  presets.forEach(function(p){
+    var b=document.createElement("button"); b.className="chip"; b.textContent=p[0];
+    b.onclick=function(){
+      var id = "p_"+Date.now();
+      J("saveChannel",{id:id,name:p[0],tpl:p[1],enabled:true,kind:"custom"});
+      S.channels.push({id:id,name:p[0],tpl:p[1],enabled:true,kind:"custom"});
+      renderChannels(); toast("已添加 "+p[0]);
+    };
+    pc.appendChild(b);
+  });
+}
+function renderMe(){
+  $("#mCity").value = S.city;
+  $("#mMinK").value = S.minK||"";
+  $("#mEx").value = S.exclude||"";
+  $("#mGreet").value = S.greet||"";
+  $("#mAuto").classList.toggle("on", !!S.autoRefresh);
+}
+document.addEventListener("DOMContentLoaded", function(){
+  document.querySelectorAll("nav a").forEach(function(a){
+    a.onclick = function(){
+      document.querySelectorAll("nav a").forEach(function(x){x.classList.remove("on")});
+      a.classList.add("on");
+      document.querySelectorAll(".page").forEach(function(p){p.classList.remove("on")});
+      $(a.dataset.p).classList.add("on");
+      if (a.dataset.p==="p-pool") refreshPool();
+    };
+  });
+  $("#go").onclick = function(){
+    S.kw = $("#kw").value.trim(); S.city = $("#city").value;
+    if (!S.kw) { toast("先填岗位关键词"); return; }
+    if (!S.ids.length) { toast("至少打开一个渠道"); return; }
+    J("saveSettings", {kw:S.kw, city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
+    setProgress(0,1,"准备中");
+    J("search", {kw:S.kw, city:S.city, ids:S.ids});
+  };
+  $("#poolSeg").querySelectorAll("button").forEach(function(b){
+    b.onclick = function(){
+      S.status = parseInt(b.dataset.s,10);
+      $("#poolSeg").querySelectorAll("button").forEach(function(x){x.classList.remove("on")});
+      b.classList.add("on");
+      refreshPool();
+    };
+  });
+  $("#poolKw").oninput = function(){ refreshPool(); };
+  $("#poolSort").onchange = function(){ refreshPool(); };
+  $("#chAdd").onclick = function(){
+    var n = $("#chName").value.trim(), u = $("#chUrl").value.trim();
+    if (!n || !u) { toast("名称和网址都要填"); return; }
+    var id = "c_"+Date.now();
+    J("saveChannel",{id:id,name:n,tpl:u,enabled:true,kind:"custom"});
+    S.channels.push({id:id,name:n,tpl:u,enabled:true,kind:"custom"});
+    $("#chName").value=""; $("#chUrl").value="";
+    renderChannels(); toast("渠道已添加");
+  };
+  $("#mSave").onclick = function(){
+    S.city = $("#mCity").value;
+    S.minK = parseInt($("#mMinK").value||"0",10)||0;
+    S.exclude = $("#mEx").value;
+    S.greet = $("#mGreet").value;
+    J("saveSettings", {kw:$("#kw").value.trim(), city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
+    $("#city").value = S.city;
+    toast("已保存");
+  };
+  $("#mAuto").onclick = function(){
+    S.autoRefresh = !S.autoRefresh;
+    $("#mAuto").classList.toggle("on", S.autoRefresh);
+    J("saveSettings", {kw:$("#kw").value.trim(), city:$("#city").value||S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
+    toast(S.autoRefresh? "已开启：每4小时巡检一次（需保留通知权限）":"已关闭巡检");
+  };
+  $("#mClear").onclick = function(){
+    if (!confirm("清空岗位池？收藏和已投记录也会一起清掉。")) return;
+    J("clear");
+    refreshPool(); toast("已清空");
+  };
+  $("#mShare").onclick = function(){
+    var arr = J("list",{status:-1,kw:"",sort:"score"})||[];
+    if (!arr.length) { toast("岗位池是空的"); return; }
+    var txt = "我的岗位池（共"+arr.length+"条）\n" + arr.slice(0,20).map(function(j,i){return (i+1)+". "+j.title+" | "+(j.salary||"")+" | "+(j.company||"")+" ["+j.source+"]"}).join("\n");
+    J("share",{text:txt});
+  };
+  window.__dsh = function(type, d){
+    if (type==="progress") onProgress(d);
+    else if (type==="channel") onChannel(d);
+    else if (type==="done") onDone(d);
+    else if (type==="collect") onCollect(d);
+  };
+  boot();
+});
+</script>
+</body>
+</html>
