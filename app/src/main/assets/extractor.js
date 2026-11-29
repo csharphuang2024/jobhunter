@@ -19,6 +19,22 @@
     return '';
   }
   function bad(u) { return !/^https?:/i.test(u); }
+  function cleanTitle(el) {
+    if (!el) return '';
+    var t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+    var attr = '';
+    try { attr = (el.getAttribute('title') || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim(); } catch (e) {}
+    if (attr && (t.indexOf('…') >= 0 || t.indexOf('...') >= 0 || attr.length > t.length + 3)) t = attr;
+    return t.replace(/[.…·\s]+$/, '').slice(0, 60);
+  }
+  function pickTitle(root, sels) {
+    for (var i = 0; i < sels.length; i++) {
+      var el = root.querySelector(sels[i]);
+      var v = cleanTitle(el);
+      if (v && v.length <= 70 && !SAL.test(v)) return v;
+    }
+    return '';
+  }
 
   var SITES = {
     'zhipin.com': {
@@ -75,12 +91,15 @@
     var text = txt(card);
     if (!text || text.length < 4) return null;
     var lines = text.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s && s.length <= 60; });
-    var title = cfg ? pick(card, cfg.title || []) : '';
+    var title = cfg ? pickTitle(card, cfg.title || []) : '';
     if (!title) {
-      title = pick(card, ['[class*="job-title"]', '[class*="jobname"]', '[class*="job-name"]', '[class*="title"]', 'h2', 'h3', 'a', 'strong']);
+      title = pickTitle(card, ['[class*="job-title"]', '[class*="jobname"]', '[class*="job-name"]', '[class*="title"]', 'h2', 'h3', 'a', 'strong']);
     }
     if (!title || SAL.test(title)) {
-      for (var i = 0; i < lines.length; i++) { if (!SAL.test(lines[i]) && lines[i].length >= 3 && lines[i].length <= 40) { title = lines[i]; break; } }
+      for (var i = 0; i < lines.length; i++) {
+        var cand = lines[i].replace(/[.…·]+$/, '').trim();
+        if (!SAL.test(cand) && cand.length >= 3 && cand.length <= 40) { title = cand; break; }
+      }
     }
     var sm = text.match(SAL);
     var salary = sm ? sm[0].replace(/\s+/g, '') : '';
