@@ -63,11 +63,9 @@ class MainActivity : Activity() {
         ui.addJavascriptInterface(Bridge(), "JH")
         ui.webChromeClient = WebChromeClient()
         ui.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, url: android.net.Uri?): Boolean {
-                val u = url?.toString() ?: return true
-                if (u.startsWith("file:///android_asset/")) {
-                    view?.loadUrl(u); return true
-                }
+            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                val u = request?.url?.toString() ?: return true
+                if (u.startsWith("file:///android_asset/")) return false
                 openBrowser(u)
                 return true
             }
