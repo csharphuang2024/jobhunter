@@ -143,6 +143,15 @@ class MainActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface
         fun api(method: String, args: String): String = call(method, args)
+
+        @JavascriptInterface
+        fun diag(s: String) {
+            try {
+                val f = java.io.File(filesDir, "diag.txt")
+                if (f.length() > 200_000) f.delete()
+                f.appendText(s + "\n")
+            } catch (e: Exception) {}
+        }
     }
 
     private fun ok(): String = "{\"ok\":true}"

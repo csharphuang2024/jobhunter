@@ -165,20 +165,38 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
 <div class="toast" id="toast"></div>
 
 <script>
+function dlog(s){ try { if (window.JH && window.JH.diag) window.JH.diag(String(s)); } catch(e){} }
+function showErr(t){
+  var d = document.getElementById("errbox");
+  if (!d) { d = document.createElement("div"); d.id="errbox";
+    d.style.cssText="position:fixed;left:8px;right:8px;bottom:72px;z-index:99;background:#fde7e5;color:#a50e0e;border:1px solid #f3b6b0;border-radius:10px;padding:8px;font-size:12px;white-space:pre-wrap";
+    document.body.appendChild(d); }
+  d.textContent = "脚本错误：" + t;
+}
+window.onerror = function(mm, src, l, c){ dlog("JSERR " + mm + " @" + l + ":" + c); showErr(mm); return false; };
+dlog("start JH=" + (typeof window.JH) + " proto=" + (window.JH ? typeof window.JH.api : "n/a"));
 var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:""};
 var curJobs = [];
 var lastSummary = null;
 
 function J(m, a){
-  try { var r = window.JH.api(m, JSON.stringify(a||{})); return JSON.parse(r); }
-  catch(e){ return {}; }
+  try {
+    if (!window.JH) { dlog("bridge missing for " + m); return {}; }
+    var r = window.JH.api(m, JSON.stringify(a||{}));
+    return JSON.parse(r);
+  } catch(e){ dlog("bridge err " + m + " " + e); return {}; }
 }
 function Q(s){ return s==null?"":String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]}) }
 function toast(t){ var el=document.getElementById("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(el._t); el._t=setTimeout(function(){el.classList.remove("on")},1800); }
 function $(id){ return document.getElementById(id) }
 
 function boot(){
+  try { bootInner(); } catch(e) { dlog("BOOT_THROW " + e); showErr("启动失败：" + e); }
+}
+function bootInner(){
+  dlog("boot: calling");
   var b = J("boot");
+  dlog("boot: keys=" + Object.keys(b||{}).join(","));
   if (b.settings) { S = Object.assign(S, b.settings); }
   if (b.channels) S.channels = b.channels;
   S.cities = (b.settings && b.settings.cities) || ["北京"];
@@ -191,6 +209,7 @@ function boot(){
   renderMe();
   updateBadge(b.countAll||0, b.countNew||0);
   refreshPool();
+  dlog("boot: ok channels=" + S.channels.length + " cities=" + (S.cities||[]).length);
 }
 function fillCities(){
   var sel = $("#city"), m = $("#mCity");
