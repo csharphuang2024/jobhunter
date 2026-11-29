@@ -188,7 +188,12 @@ function J(m, a){
 }
 function Q(s){ return s==null?"":String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]}) }
 function toast(t){ var el=document.getElementById("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(el._t); el._t=setTimeout(function(){el.classList.remove("on")},1800); }
-function $(id){ return document.getElementById(id) }
+function $(sel){
+  if (!sel) return null;
+  sel = String(sel);
+  if (sel.charAt(0) === "#") return document.querySelector(sel);
+  return document.getElementById(sel);
+}
 function on(id, ev, fn){
   var el = document.getElementById(id);
   if (!el) { dlog("MISSING_ELEM " + id); return null; }
@@ -405,7 +410,6 @@ function init(){
       if (a.dataset.p==="p-pool") refreshPool();
     };
   });
-  dlog("S1");
   on("go", "onclick", function(){
     S.kw = $("#kw").value.trim(); S.city = $("#city").value;
     if (!S.kw) { toast("先填岗位关键词"); return; }
@@ -414,7 +418,6 @@ function init(){
     setProgress(0,1,"准备中");
     J("search", {kw:S.kw, city:S.city, ids:S.ids});
   });
-  dlog("S2");
   $("#poolSeg").querySelectorAll("button").forEach(function(b){
     b.onclick = function(){
       S.status = parseInt(b.dataset.s,10);
@@ -423,11 +426,8 @@ function init(){
       refreshPool();
     };
   });
-  dlog("S3");
   on("poolKw", "oninput", function(){ refreshPool(); });
-  dlog("S4");
   on("poolSort", "onchange", function(){ refreshPool(); });
-  dlog("S5");
   on("chAdd", "onclick", function(){
     var n = $("#chName").value.trim(), u = $("#chUrl").value.trim();
     if (!n || !u) { toast("名称和网址都要填"); return; }
@@ -437,7 +437,6 @@ function init(){
     $("#chName").value=""; $("#chUrl").value="";
     renderChannels(); toast("渠道已添加");
   });
-  dlog("S6");
   on("mSave", "onclick", function(){
     S.city = $("#mCity").value;
     S.minK = parseInt($("#mMinK").value||"0",10)||0;
@@ -447,20 +446,17 @@ function init(){
     $("#city").value = S.city;
     toast("已保存");
   });
-  dlog("S7");
   on("mAuto", "onclick", function(){
     S.autoRefresh = !S.autoRefresh;
     $("#mAuto").classList.toggle("on", S.autoRefresh);
     J("saveSettings", {kw:$("#kw").value.trim(), city:$("#city").value||S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
     toast(S.autoRefresh? "已开启：每4小时巡检一次（需保留通知权限）":"已关闭巡检");
   });
-  dlog("S8");
   on("mClear", "onclick", function(){
     if (!confirm("清空岗位池？收藏和已投记录也会一起清掉。")) return;
     J("clear");
     refreshPool(); toast("已清空");
   });
-  dlog("S9");
   on("mShare", "onclick", function(){
     var arr = J("list",{status:-1,kw:"",sort:"score"})||[];
     if (!arr.length) { toast("岗位池是空的"); return; }
@@ -473,8 +469,7 @@ function init(){
       else if (type==="done") onDone(d);
       else if (type==="collect") onCollect(d);
     };
-    probeSelf();
-    dlog("INIT bound nav/go/pool");
+    dlog("INIT bound ok");
     boot();
   } catch(e) { dlog("INIT_THROW " + e + " STACK " + (e && e.stack ? e.stack.split("\n").slice(0,4).join(" | ") : "")); showErr("初始化失败：" + e); }
 }
