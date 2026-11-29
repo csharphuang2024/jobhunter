@@ -1,6 +1,8 @@
 (function () {
   var res = { items: [], blocked: false, title: (document.title || ''), host: (location.hostname || '') };
   var SAL = /(\d{1,2}(?:\.\d)?\s*[-~—–至]\s*\d{1,2}(?:\.\d)?\s*[kK千万](?:\s*[·xX*]\s*\d+\s*薪)?|\d{1,2}(?:\.\d)?\s*[kK](?:\s*[·xX*]\s*\d+\s*薪)?|\d{3,6}\s*元(?:\s*\/?\s*(?:天|月|时|年))?|面议|薪资面议|日结|月结)/;
+  var BAD_TITLE = /(许可证|营业执照|意见反馈|隐私|用户协议|客服|举报|投诉|关于我们|联系我们|筛选|排序|区域|类别|薪资待遇|查看更多|加载更多|上一页|下一页|热门|猜你喜欢|登录|注册|首页|招聘信息发布|Copyright|©|求职保障|五险一金|包吃|包住|年底双薪|周末双休|公司规模|融资阶段|职位介绍|工商信息|经营状态)/i;
+  var JOB_URL = /(job_detail|jobdetail|\/job\/|\/jobs\/|\/jobs\?|\/position|\/zhaopin|\/zhiwei|\/rc\/|\/zp\/|\.shtml)/i;
   var CITY = /(北京|上海|广州|深圳|杭州|成都|南京|武汉|西安|苏州|天津|重庆|长沙|郑州|合肥|厦门|青岛|大连|济南|福州|东莞|佛山|宁波|无锡|珠海|沈阳|哈尔滨|昆明|南昌|贵阳|南宁|石家庄|太原|兰州|乌鲁木齐|海口|长春|温州|泉州|常州|南通|徐州|烟台|嘉兴|绍兴|台州|金华|中山|惠州|汕头|珠海|香港)/;
   var EXPEDU = /(经验|应届|在校|实习生?|\d+\s*[-~]\s*\d+\s*年|\d+\s*年|本科|大专|硕士|博士|中专|高中|学历|不限)/;
 
@@ -132,6 +134,10 @@
     }
     if (!url || bad(url)) return null;
     if (!title) return null;
+    if (BAD_TITLE.test(title)) return null;
+    if (!JOB_URL.test(url)) return null;
+    if (title.length < 4) return null;
+    if (/^(面议|日结|月结|不限|全部|推荐|最新)$/.test(title)) return null;
     return {
       t: title.replace(/\s+/g, ' ').slice(0, 60),
       s: salary, c: company.slice(0, 40), l: area.slice(0, 20),

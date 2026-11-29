@@ -85,6 +85,7 @@ class Engine(private val ctx: Context) {
     private var searchToken = 0
 
     companion object {
+        private val BAD_TITLE_RE = Regex("(许可证|营业执照|意见反馈|隐私|用户协议|客服|举报|投诉|关于我们|筛选|排序|区域|类别|查看更多|加载更多|登录|注册|首页|招聘信息发布)", RegexOption.IGNORE_CASE)
         const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
         val DEFAULT_CHANNELS = listOf(
             Channel("zhipin", "BOSS直聘", "https://www.zhipin.com/web/geek/job?query={kw}&city={zhipin}", true, "builtin"),
@@ -330,6 +331,7 @@ class Engine(private val ctx: Context) {
                         val it = items.optJSONObject(k) ?: continue
                         val title = it.optString("t").trim()
                         if (title.isBlank()) continue
+                        if (BAD_TITLE_RE.containsMatchIn(title)) continue
                         val source = ch.name
                         val id = sha1(ch.id + "|" + title + "|" + it.optString("c") + "|" + it.optString("s"))
                         val score = scoreOf(it.optString("t"), it.optString("c"), it.optString("sn"), it.optString("s"))
