@@ -148,7 +148,7 @@ class Engine(private val ctx: Context) {
         )
 
         val DEFAULT_CHANNELS = listOf(
-            Channel("zhipin", "BOSS直聘", "https://www.zhipin.com/web/geek/job?query={kw}&city={zhipin}", true, "builtin", "白领,互联网,中高端,蓝领"),
+            Channel("zhipin", "BOSS直聘", "https://m.zhipin.com/web/geek/job?query={kw}&city={zhipin}", true, "builtin", "白领,互联网,中高端,蓝领"),
             Channel("zhaopin", "智联招聘", "https://sou.zhaopin.com/?kw={kw}&jl={jl}", true, "builtin", "白领,国企,应届,医疗"),
             Channel("51job", "前程无忧", "https://we.51job.com/pc/search?keyword={kw}&jobArea={area}", true, "builtin", "白领,应届,互联网"),
             Channel("lagou", "拉勾", "https://www.lagou.com/wn/jobs?kd={kw}&city={lagou}", true, "builtin", "互联网"),
@@ -304,24 +304,37 @@ class Engine(private val ctx: Context) {
         return w
     }
 
-    /** 在页面里自动把关键词填进搜索框并提交（BOSS 等站点必须搜索后才出结果） */
+    /** 等搜索框出现→填入关键词→提交→等列表刷新（BOSS 等站点必须搜索后才出结果） */
     private fun injectSearchJs(keyword: String): String {
         val kw = JSONObject.quote(keyword)
         return "(function(kw){" +
-            "function q(s){return document.querySelector(s)}" +
-            "var inp=q('input[type=search]')||q('input[placeholder*=\\\"搜索\\\"]')||q('input[placeholder*=\\\"职位\\\"]')||q('input[placeholder*=\\\"岗位\\\"]')||q('.search-input input')||q('[class*=\\\"search\\\"] input')||q('input[type=text]');" +
-            "if(!inp) return 'no-input';" +
-            "inp.focus();" +
-            "try{var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(inp,kw)}catch(e){inp.value=kw}" +
-            "inp.dispatchEvent(new Event('input',{bubbles:true}));" +
-            "inp.dispatchEvent(new Event('change',{bubbles:true}));" +
-            "var form=inp.closest('form');" +
-            "if(form){try{form.requestSubmit?form.requestSubmit():form.submit()}catch(e){}}" +
-            "var btn=q('[class*=\\\"search-btn\\\"],[class*=\\\"searchBtn\\\"],button[type=submit],[class*=\\\"search\\\"] button,[class*=\\\"submit\\\"]');" +
-            "if(btn){try{btn.click()}catch(e){}}" +
-            "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));" +
-            "inp.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));" +
-            "return 'typed:'+(inp.value||'')" +
+            "function find(){" +
+            "  var sels=['input.ipt-search','.search-form input','input[name=query]','input[type=search]'," +
+            "  'input[placeholder*=搜索]','input[placeholder*=职位]','input[placeholder*=岗位]','.search-input input'," +
+            "  '[class*=search] input','header input','input[type=text]'];" +
+            "  for(var i=0;i<sels.length;i++){var el=document.querySelector(sels[i]);if(el&&el.offsetParent!==null)return el}" +
+            "  return null" +
+            "}" +
+            "var tries=0;" +
+            "function go(){" +
+            "  var inp=find();" +
+            "  if(!inp){ if(tries++<24) return setTimeout(go,250); return }" +
+            "  window.__dshInjected=1;" +
+            "  try{ inp.focus(); var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'); d.set.call(inp,kw); }catch(e){ inp.value=kw }" +
+            "  inp.dispatchEvent(new Event('input',{bubbles:true}));" +
+            "  inp.dispatchEvent(new Event('change',{bubbles:true}));" +
+            "  var form=inp.closest('form');" +
+            "  if(form){ try{ form.requestSubmit?form.requestSubmit():form.submit() }catch(e){} }" +
+            "  var btns=[].slice.call(document.querySelectorAll('button,.btn,[class*=btn],[class*=search-button],[class*=searchBtn]'));" +
+            "  for(var i=0;i<btns.length;i++){" +
+            "    var b=btns[i], t=(b.innerText||'').trim();" +
+            "    if(t==='搜索'||/search/i.test(b.className||'')){ try{ b.click() }catch(e){} break }" +
+            "  }" +
+            "  inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));" +
+            "  inp.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));" +
+            "}" +
+            "go();" +
+            "return 'scheduled'" +
             "})(" + kw + ")";
     }
 
@@ -405,8 +418,8 @@ class Engine(private val ctx: Context) {
             main.postDelayed({
                 if (doneFlag) return@postDelayed
                 try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
-                main.postDelayed({ extractNow(w) }, 1400)
-            }, 2400)
+                main.postDelayed({ extractNow(w) }, 1600)
+            }, 3600)
             return
         }
         try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
