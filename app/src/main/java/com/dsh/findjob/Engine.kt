@@ -309,8 +309,9 @@ class Engine(private val ctx: Context) {
 
     private val PROBE_JS =
         "(function(){var t=(document.body&&document.body.innerText)||'';" +
-        "var sig=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|面议|薪资)/.test(t)?1:0;" +
-        "return (sig?10000:0)+t.length})()"
+        "var a=document.querySelectorAll('a[href*=\\\"job\\\"],a[href*=\\\"position\\\"],a[href*=\\\"zhaopin\\\"]').length;" +
+        "var s=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|面议)/.test(t)?1:0;" +
+        "return (a>=3||s?10000:0)+Math.min(t.length,9999)})()"
 
     fun crawl(url: String, timeoutMs: Long = 30000, cb: (String) -> Unit) {
         main.post {
@@ -516,6 +517,10 @@ class Engine(private val ctx: Context) {
     }
 
     // ---------------- relevance ----------------
+    private fun norm(s: String): String =
+        s.lowercase(Locale.getDefault())
+            .replace('\u3000', ' ').replace(" ", "").replace("-", "").replace("_", "")
+
     private fun tokens(keyword: String): List<String> {
         val base = keyword.lowercase(Locale.getDefault())
             .split(" ", ",", "，", "/", "、", "|").map { it.trim() }.filter { it.length >= 2 }
@@ -531,27 +536,32 @@ class Engine(private val ctx: Context) {
         if (kw.isEmpty()) return true
         val toks = tokens(kw)
         if (toks.isEmpty()) return true
-        val t = title.lowercase(Locale.getDefault())
-        val s = snippet.lowercase(Locale.getDefault())
-        if (toks.any { t.contains(it) }) return true
+        val t = norm(title)
+        val s = norm(snippet)
+        if (toks.any { t.contains(norm(it)) }) return true
+        // 摘要太短（通常只是福利标签）时不足以证明相关，必须标题命中
+        if (snippet.trim().length < 60) return false
         val looksLikeJob = Regex("(工程师|开发|程序员|技师|专员|助理|经理|主管|顾问|运营|设计|分析|会计|护士|司机|保安|店员|客服|销售|文员|老师|医师|药师|编辑|策划)")
-        return toks.any { s.contains(it) } && looksLikeJob.containsMatchIn(title)
+        return toks.any { s.contains(norm(it)) } && looksLikeJob.containsMatchIn(title)
     }
 
-    private fun scoreOf(title: String, company: String, snippet: String, salary: String, keyword: String): Int {
+    private fun scoreOf(title: String, company: String, snippet: String, salary: String, keyword: String, itemCity: String = ""): Int {
         val minK = prefs.getInt("minK", 0)
         val ex = (prefs.getString("exclude", "") ?: "").split(",", "，").map { it.trim() }.filter { it.isNotEmpty() }
         val toks = tokens(keyword)
         val t = title.lowercase(Locale.getDefault())
-        val c = company.lowercase(Locale.getDefault())
         val s = snippet.lowercase(Locale.getDefault())
+        val targetCity = prefs.getString("city", "") ?: ""
         var score = 15
-        if (toks.any { t.contains(it) }) score += 45
-        if (toks.any { s.contains(it) }) score += 15
-        if (toks.any { c.contains(it) }) score += 5
+        if (toks.any { t.contains(norm(it)) }) score += 45
+        if (toks.any { s.contains(norm(it)) }) score += 15
+        if (toks.any { norm(company).contains(norm(it)) }) score += 5
+        if (targetCity.isNotEmpty() && itemCity.isNotEmpty()) {
+            score += if (norm(itemCity).contains(norm(targetCity))) 14 else -6
+        }
         val sal = salaryK(salary)
         if (minK > 0 && sal > 0) score += if (sal >= minK) 15 else -20
-        ex.forEach { if (it.length > 1 && (t + c + s).contains(it.lowercase(Locale.getDefault()))) score -= 90 }
+        ex.forEach { if (it.length > 1 && (t + norm(company) + s).contains(norm(it))) score -= 90 }
         if (BAD_TITLE_RE.containsMatchIn(title)) score -= 200
         return score
     }
@@ -579,7 +589,7 @@ class Engine(private val ctx: Context) {
         if (title.isBlank() || BAD_TITLE_RE.containsMatchIn(title)) return 0
         if (!isRelevant(title, company, snippet, keyword)) return 0
         val id = sha1(source + "|" + title + "|" + company + "|" + salary)
-        val score = scoreOf(title, company, snippet, salary, keyword)
+        val score = scoreOf(title, company, snippet, salary, keyword, city)
         val fresh = store.upsert(id, title, company, salary, city, exp, edu, source, url, snippet, score, System.currentTimeMillis())
         return if (fresh) 1 else 2
     }
@@ -606,7 +616,7 @@ class Engine(private val ctx: Context) {
 
     fun search(keyword: String, cityName: String, ids: List<String>, done: (JSONObject) -> Unit = {}) {
         val myToken = ++searchToken
-        val city = Cities.byName(cityName)
+        val firstCity = Cities.byName(cityName)
         val chs = loadChannelList().filter { it.enabled && (ids.isEmpty() || ids.contains(it.id)) }
         val result = JSONObject()
         main.post {
@@ -620,19 +630,39 @@ class Engine(private val ctx: Context) {
             var total = 0
             var filtered = 0
             var okChannels = 0
+            var supplemented = false
+            val minTotal = prefs.getInt("minTotal", 12)
+            val tasks = ArrayList<Pair<Channel, CityRow>>()
+            chs.forEach { tasks.add(it to firstCity) }
+
+            fun finishSearch() {
+                result.put("channels", per).put("newCount", newCount)
+                    .put("total", total).put("ok", okChannels).put("all", chs.size)
+                    .put("filtered", filtered).put("supplemented", supplemented)
+                    .put("city", firstCity.name)
+                event?.invoke("done", result.toString())
+                done(result)
+            }
 
             fun step(i: Int) {
                 if (myToken != searchToken) return
-                if (i >= chs.size) {
-                    result.put("channels", per).put("newCount", newCount)
-                        .put("total", total).put("ok", okChannels).put("all", chs.size)
-                        .put("filtered", filtered)
-                    event?.invoke("done", result.toString())
-                    done(result)
+                if (i >= tasks.size) {
+                    // 本地结果不足：自动补一轮全国
+                    if (!supplemented && firstCity.name != "全国" && newCount < minTotal) {
+                        supplemented = true
+                        event?.invoke("supplement", JSONObject().put("from", firstCity.name).put("need", minTotal).put("got", newCount).toString())
+                        chs.forEach { tasks.add(it to Cities.byName("全国")) }
+                        main.postDelayed({ step(tasks.size - chs.size) }, 300)
+                        return
+                    }
+                    finishSearch()
                     return
                 }
-                val ch = chs[i]
-                event?.invoke("progress", JSONObject().put("i", i + 1).put("n", chs.size).put("name", ch.name).toString())
+                val pair = tasks[i]
+                val ch = pair.first
+                val city = pair.second
+                val tag = if (supplemented && city.name == "全国") "全国" else city.name
+                event?.invoke("progress", JSONObject().put("i", i + 1).put("n", tasks.size).put("name", ch.name + " · " + tag).toString())
                 val url = buildUrl(ch, keyword, city)
                 crawl(url) { raw ->
                     if (myToken != searchToken) return@crawl
@@ -649,18 +679,18 @@ class Engine(private val ctx: Context) {
                         filtered += r[1]
                         newCount += r[0]
                         total += all.size
+                        per.put(ch.id + "@" + tag, r[0])
                         val hint = when {
                             all.isEmpty() -> "没取到数据：可能被风控，或需要在这个应用里登录"
-                            r[0] <= 3 && ch.id in listOf("zhipin", "zhaopin", "51job", "lagou", "liepin") ->
+                            r[0] <= 2 && ch.id in listOf("zhipin", "zhaopin", "51job", "lagou", "liepin") ->
                                 "结果偏少：多数情况下是没在这个应用里登录"
                             else -> ""
                         }
-                        per.put(ch.id, r[0])
                         event?.invoke(
                             "channel",
-                            JSONObject().put("id", ch.id).put("name", ch.name).put("count", r[0])
-                                .put("found", all.size).put("dom", domList.size).put("api", apiList.size)
-                                .put("dropped", r[1])
+                            JSONObject().put("id", ch.id).put("name", ch.name + (if (tag == "全国") "（全国补充）" else ""))
+                                .put("count", r[0]).put("found", all.size)
+                                .put("dom", domList.size).put("api", apiList.size).put("dropped", r[1])
                                 .put("hint", hint)
                                 .put("blocked", obj.optBoolean("blocked"))
                                 .put("login", obj.optBoolean("needLogin")).put("url", url).toString()

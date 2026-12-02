@@ -183,10 +183,26 @@ function showErr(t){
 window.onerror = function(mm, src, l, c){ dlog("JSERR " + mm + " @" + l + ":" + c); showErr(mm); return false; };
 dlog("start JH=" + (typeof window.JH) + " proto=" + (window.JH ? typeof window.JH.api : "n/a"));
 var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:""};
+var LOGIN_URLS = {
+  zhipin: "https://www.zhipin.com/web/user/?ka=header-login",
+  zhaopin: "https://passport.zhaopin.com/login",
+  "51job": "https://login.51job.com/login.php",
+  lagou: "https://passport.lagou.com/login/login.html",
+  "58": "https://passport.58.com/login/",
+  liepin: "https://passport.liepin.com/e/login",
+  shixiseng: "https://www.shixiseng.com/user/login",
+  nowcoder: "https://www.nowcoder.com/login",
+  ncss: "https://www.ncss.cn/student/m/login",
+  iguopin: "https://www.iguopin.com/login",
+  yupao: "https://www.yupao.com/login",
+  veryeast: "https://www.veryeast.cn/login",
+  jobmd: "https://www.jobmd.cn/login"
+};
 var TYPES = [["auto","自动"],["white","普通白领"],["tech","互联网技术"],["senior","中高端"],["fresh","应届实习"],["blue","蓝领本地"],["medical","医疗医护"],["hotel","酒店餐饮"],["gov","国企事业"]];
 var curJobs = [];
 var chStats = {};
 var chUrls = {};
+var loginUrls = {};
 var lastSummary = null;
 
 function J(m, a){
@@ -283,7 +299,10 @@ function jobCard(j, inPool){
     : '<button class="sm ghost" data-a="open">看详情</button><button class="sm ok" data-a="1">收藏</button><button class="sm ghost" data-a="greet">打招呼语</button>';
   return '<div class="job '+(j.status===0?"new":"")+'" data-id="'+Q(j.id)+'">'+
     '<div class="t">'+Q(j.title)+'</div><div class="s">'+Q(j.salary||"面议")+'</div>'+
-    '<div class="m">'+Q(j.company||"—")+(j.city?" · "+Q(j.city):"")+(j.exp?" · "+Q(j.exp):"")+(j.edu?" · "+Q(j.edu):"")+'</div>'+
+    (function(){
+      var away = j.city && S.city && String(j.city).replace("市","") !== String(S.city);
+      return away ? '<span class="sc" style="color:#8a6d00;background:#fff5d6">异地 '+Q(j.city)+'</span>' : '';
+    })() + '<div class="m">'+Q(j.company||"—")+(j.city?" · "+Q(j.city):"")+(j.exp?" · "+Q(j.exp):"")+(j.edu?" · "+Q(j.edu):"")+'</div>'+
     (j.snippet?'<div class="sn">'+Q(j.snippet)+'</div>':"")+
     '<div class="f"><span class="src">'+Q(j.source)+'</span>'+(j.score!=null?'<span class="sc">匹配 '+Q(j.score)+'</span>':"")+
     (inPool?'<span class="sc">'+Q(st)+'</span>':"")+'<span style="flex:1"></span>'+acts+'</div></div>';
@@ -329,6 +348,7 @@ function onProgress(d){ setProgress(d.i, d.n, d.name); }
 function onChannel(d){
   chStats[d.id] = d;
   if (d.url) chUrls[d.id] = d.url;
+  if (LOGIN_URLS[d.id]) loginUrls[d.id] = LOGIN_URLS[d.id];
   if (d.blocked) toast(d.name + "：触发验证，建议到「打开站点」手动过一下");
   else if (d.login) toast(d.name + "：需要登录，先到「渠道」里登录一次");
   else toast(d.name + "：" + (d.found||0) + " 条");
@@ -353,7 +373,7 @@ function onDone(d){
     (d.filtered ? '<span class="src">已过滤 ' + d.filtered + ' 条不相关</span>' : '') + '</div>' + rows +
     '<div class="hint" style="margin-top:8px">点下方「岗位池」筛选、收藏、打开详情投递。某站 0 条多是没登录或触发验证。</div></div>';
   box.querySelectorAll("button[data-login]").forEach(function(b){
-    b.onclick = function(){ var u = chUrls[b.dataset.login]; if (u) J("open",{url:u}); };
+    b.onclick = function(){ var u = loginUrls[b.dataset.login] || chUrls[b.dataset.login]; if (u) J("open",{url:u}); };
   });
   refreshPool();
   var b = J("boot");
@@ -394,11 +414,18 @@ function renderChannels(){
     };
     var btnRow = document.createElement("div");
     btnRow.className="chips"; btnRow.style.margin="6px 0 0";
-    btnRow.innerHTML = '<button class="chip">打开站点</button><button class="chip">采集本页</button><button class="chip">删除</button>';
+    var hasLogin = !!LOGIN_URLS[c.id];
+    btnRow.innerHTML = (hasLogin ? '<button class="chip" style="background:#e8f0fe;color:#1a73e8;font-weight:600">登录</button>' : '') +
+      '<button class="chip">打开站点</button><button class="chip">采集本页</button><button class="chip">删除</button>';
     var bs = btnRow.querySelectorAll("button");
-    bs[0].onclick = function(){ var u = c.tpl.replace("{kw}", encodeURIComponent($("#kw").value||"") ).replace(/\{(zhipin|jl|p58|area|lagou|city)\}/g,""); J("open",{url:u}); };
-    bs[1].onclick = function(){ J("collect"); };
-    bs[2].onclick = function(){
+    var bi = 0;
+    if (hasLogin) {
+      bs[bi++].onclick = function(){ J("open",{url:LOGIN_URLS[c.id]}); toast("登录后回到「找活」重新搜索，结果会更多"); };
+    }
+    var openBtn = bs[bi++], collectBtn = bs[bi++], delBtn = bs[bi++];
+    openBtn.onclick = function(){ var u = c.tpl.replace("{kw}", encodeURIComponent($("#kw").value||"") ).replace(/\{(zhipin|jl|p58|area|lagou|city)\}/g,""); J("open",{url:u}); };
+    collectBtn.onclick = function(){ J("collect"); };
+    delBtn.onclick = function(){
       if (c.kind!=="custom") { toast("内置渠道不能删除，可关掉开关"); return; }
       if (!confirm("删除渠道 "+c.name+"？")) return;
       J("delChannel",{id:c.id});
@@ -525,6 +552,7 @@ function init(){
       else if (type==="channel") onChannel(d);
       else if (type==="done") onDone(d);
       else if (type==="collect") onCollect(d);
+    else if (type==="supplement") { toast("本地只拿到 "+ (d.got||0) +" 条，正在自动补充全国岗位…"); }
     };
     dlog("INIT bound ok");
     boot();
