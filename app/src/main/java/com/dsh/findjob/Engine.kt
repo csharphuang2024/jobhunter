@@ -389,13 +389,16 @@ class Engine(private val ctx: Context) {
         "var s=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|面议)/.test(t)?1:0;" +
         "return (a>=3||s?10000:0)+Math.min(t.length,9999)})()"
 
-    fun crawl(url: String, autoSearch: Boolean = false, keyword: String = "", timeoutMs: Long = 30000, cb: (String) -> Unit) {
+    fun crawl(url: String, autoSearch: Boolean = false, keyword: String = "", timeoutMs: Long = 45000, cb: (String) -> Unit) {
         main.post {
             pendingCb = cb
             doneFlag = false
             retried = false
             autoSearchFlag = autoSearch
             autoSearchKw = keyword
+            pageLoads = 0
+            probeTries = 0
+            lastUrl = ""
             try {
                 val w = ensureWeb()
                 val guard = Runnable { failCrawl() }
@@ -407,6 +410,8 @@ class Engine(private val ctx: Context) {
                     }
                     override fun onPageFinished(view: WebView?, url2: String?) {
                         if (doneFlag) return
+                        pageLoads++
+                        try { view?.evaluateJavascript(HOOK_JS, null) } catch (e: Exception) {}
                         main.postDelayed({ probeReady(w, 0) }, 1200)
                     }
                     override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
@@ -436,19 +441,28 @@ class Engine(private val ctx: Context) {
             w.evaluateJavascript(PROBE_JS) { raw ->
                 if (doneFlag) return@evaluateJavascript
                 val n = raw.trim('"').toDoubleOrNull()?.toInt() ?: 0
-                if (n >= 10000 || tries >= 10) {
-                    try {
-                        w.evaluateJavascript(DEBUG_JS) { d -> dbg("PAGE " + (d ?: "")) }
-                    } catch (e: Exception) {}
+                if (n >= 10000) {
+                    try { w.evaluateJavascript(DEBUG_JS) { d -> dbg("PAGE " + (d ?: "")) } } catch (e: Exception) {}
                     scrollThenExtract(w)
-                }
-                else main.postDelayed({ probeReady(w, tries + 1) }, 700)
+                } else if (tries >= 10) {
+                    if (pageLoads < 6) {
+                        dbg("WAIT_NEXT pageLoads=" + pageLoads + " tries=" + tries)
+                        lastUrl = w.url ?: ""
+                        // 等下一次 onPageFinished 再探测
+                    } else {
+                        try { w.evaluateJavascript(DEBUG_JS) { d -> dbg("PAGE_FINAL " + (d ?: "")) } } catch (e: Exception) {}
+                        scrollThenExtract(w)
+                    }
+                } else main.postDelayed({ probeReady(w, tries + 1) }, 700)
             }
         } catch (e: Exception) {
             scrollThenExtract(w)
         }
     }
 
+    private var pageLoads = 0
+    private var probeTries = 0
+    private var lastUrl = ""
     private var autoSearchFlag = false
     private var autoSearchKw = ""
 
