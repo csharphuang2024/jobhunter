@@ -537,10 +537,13 @@ class Engine(private val ctx: Context) {
         val toks = tokens(kw)
         if (toks.isEmpty()) return true
         val t = norm(title)
-        val s = norm(snippet)
         if (toks.any { t.contains(norm(it)) }) return true
-        val looksLikeJob = Regex("(工程师|开发|程序员|技师|专员|助理|经理|主管|顾问|运营|设计|分析|会计|护士|司机|保安|店员|客服|销售|文员|老师|医师|药师|编辑|策划)")
-        return toks.any { s.contains(norm(it)) } && looksLikeJob.containsMatchIn(title)
+        // Android/安卓 类关键词：移动端/客户端/App 开发岗也算相关
+        val k = norm(keyword)
+        if ((k.contains("android") || k.contains("安卓")) &&
+            Regex("(客户端|移动端|app|安卓|android|flutter|鸿蒙|harmony)", RegexOption.IGNORE_CASE).containsMatchIn(title)
+        ) return true
+        return false
     }
 
     private fun scoreOf(title: String, company: String, snippet: String, salary: String, keyword: String, itemCity: String = ""): Int {

@@ -177,7 +177,9 @@
       if (!looksJob) continue;
       var at = clean(oneLine(a));
       if (at.length < 3 || at.length > 90) continue;
-      var card = a.closest('li,article,section,[class*="card"],[class*="item"],[class*="job"],[class*="list"]') || a.parentElement;
+      var card = a.closest('li,article,section,[class*="card"],[class*="item"],[class*="job"]') || a.parentElement;
+      var guard = 0;
+      while (card && guard < 4 && txt(card).length > 300 && card.parentElement) { card = card.parentElement; guard++; }
       var it2 = build(card || a, a, cfg);
       if (it2) { if (!it2.t) it2.t = at; items.push(it2); }
     }
