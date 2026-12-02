@@ -27,12 +27,12 @@
 
   var SITES = {
     'zhipin.com': {
-      card: '.job-card-wrapper, .job-card-box, .job-card, li[class*="job-card"], .job-list-box > li, [class*="job-card"], .job-list li, .job-list-box li',
-      title: ['.job-name', '.job-title', '.name', 'span[class*="job-name"]'],
-      salary: ['.salary', '.job-salary', '[class*="salary"]'],
-      company: ['.company-name', '.company-info .name', '[class*="company-name"]'],
-      area: ['.job-area', '.job-area-wrapper', '[class*="area"]'],
-      link: ['a[href*="job_detail"]', 'a[href*="/job_detail/"]', 'a[href*="/job/"]']
+      card: 'a[ka^="job_list"], .job-card-wrapper, .job-card-box, .job-card, li[class*="job-card"], [class*="job-card"]',
+      title: ['.title-text', '.title .title-text', '.job-name', '.job-title'],
+      salary: ['.salary', '.job-salary'],
+      company: ['.company', '.company-name', '.company-info .name'],
+      area: ['.workplace', '.job-area', '.job-area-wrapper'],
+      link: ['a[href*="/job_detail/"]', 'a[href*="job_detail"]']
     },
     'lagou.com': {
       card: '[class*="position"], .item__10RTO, .list__YibNq > div, .jobs-list > li',
@@ -183,6 +183,32 @@
   }
 
   var items = [];
+  // BOSS 移动端结构：a[ka^=job_list] > .title > .title-text
+  (function () {
+    if (!/zhipin\.com/.test(location.hostname || '')) return;
+    var as = document.querySelectorAll('a[href*="/job_detail/"]');
+    for (var i = 0; i < as.length; i++) {
+      var a = as[i];
+      var tt = a.querySelector('.title-text');
+      if (!tt) continue;
+      var sm = a.querySelector('.salary');
+      var cp = a.querySelector('.company');
+      var wp = a.querySelector('.workplace');
+      var lb = a.querySelector('.labels');
+      var t = clean(txt(tt));
+      if (!t) continue;
+      items.push({
+        t: t.slice(0, 60),
+        s: sm ? clean(txt(sm)) : '',
+        c: cp ? clean(txt(cp)).slice(0, 40) : '',
+        l: wp ? clean(txt(wp)).slice(0, 20) : '',
+        e: '', ed: '',
+        u: abs(a.getAttribute('href') || ''),
+        sn: (lb ? clean(txt(lb)) : '').slice(0, 120)
+      });
+      if (items.length >= 60) break;
+    }
+  })();
   var D = { a_total: 0, a_nolink: 0, a_long: 0, a_nocard: 0, a_fail: 0, built: 0,
     r_text: 0, r_title: 0, r_bad: 0, r_role: 0, r_url: 0 };
   var cfg = cfgFor();
