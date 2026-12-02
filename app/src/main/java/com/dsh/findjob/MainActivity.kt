@@ -120,7 +120,10 @@ class MainActivity : Activity() {
 
         setContentView(root)
 
-        engine.event = { type, json -> pushEvent(type, json) }
+        engine.event = { type, json ->
+            pushEvent(type, json)
+            if (type == "captcha") handleCaptcha(json)
+        }
         ui.loadUrl("file:///android_asset/app.html")
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -174,6 +177,35 @@ class MainActivity : Activity() {
         tv.setPadding(dp(10), dp(8), dp(10), dp(8))
         tv.setOnClickListener { onClick() }
         return tv
+    }
+
+    /** 检测到滑块：把页面给用户操作，完成后自动继续采集 */
+    private fun handleCaptcha(json: String) {
+        val o = try { JSONObject(json) } catch (e: Exception) { JSONObject() }
+        val url = o.optString("url")
+        val name = o.optString("name")
+        main.post {
+            Toast.makeText(this, name + " 需要验证，请在页面上完成（拖动/点击），完成后自动继续", Toast.LENGTH_LONG).show()
+            if (url.isNotBlank()) openBrowser(url)
+            var tries = 0
+            val poll = object : Runnable {
+                override fun run() {
+                    if (!browserShown) return
+                    engine.extractFrom(browser, engine.settings().optString("kw", "")) { n ->
+                        if (n > 0) {
+                            hideBrowser()
+                            engine.resumeSearch()
+                            Toast.makeText(this@MainActivity, "验证已通过，继续采集", Toast.LENGTH_SHORT).show()
+                        } else if (tries++ < 40) {
+                            main.postDelayed(this, 4000)
+                        } else {
+                            Toast.makeText(this@MainActivity, "验证超时：在页面里完成后点「采集本页」也可以", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            main.postDelayed(poll, 4000)
+        }
     }
 
     private fun pushEvent(type: String, json: String) {

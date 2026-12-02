@@ -297,7 +297,12 @@
     }
   }
 
-  var blockedMark = /(验证码|安全验证|滑动验证|请完成验证|访问过于频繁|人机验证|geetest|captcha|当前访问异常)/i;
+  var blockedMark = /(验证码|安全验证|滑动验证|请完成验证|访问过于频繁|人机验证|geetest|captcha|当前访问异常|拖动滑块|按住滑块)/i;
+  var sliderEl = null;
+  try {
+    sliderEl = document.querySelector(".geetest_panel,.geetest_slider,.nc-container,.nc_wrapper,[class*=captcha],[class*=slider],[id*=captcha]");
+  } catch (e) {}
+  if (sliderEl) res.blocked = true;
   if (blockedMark.test(bodyText.slice(0, 4000)) || /验证|verify/i.test(document.title || '')) res.blocked = true;
   if (!items.length && /(登录后查看|请登录|扫码登录)/.test(bodyText.slice(0, 3000))) res.needLogin = true;
 

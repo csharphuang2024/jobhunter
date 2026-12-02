@@ -120,6 +120,14 @@ class Engine(private val ctx: Context) {
     private val extractor by lazy { ctx.assets.open("extractor.js").bufferedReader().use { it.readText() } }
 
     var event: ((String, String) -> Unit)? = null
+    private var resumeCb: (() -> Unit)? = null
+
+    /** 用户在浏览器里完成滑块/验证后，继续之前的采集队列 */
+    fun resumeSearch() {
+        val cb = resumeCb
+        resumeCb = null
+        cb?.invoke()
+    }
     var host: ViewGroup? = null
 
     private var web: WebView? = null
@@ -906,6 +914,15 @@ class Engine(private val ctx: Context) {
                             r[0] <= 2 && ch.id in listOf("zhipin", "zhaopin", "51job", "lagou", "liepin") ->
                                 "结果偏少：多数情况下是没在这个应用里登录"
                             else -> ""
+                        }
+                        // 检测到滑块/验证：把页面交给用户，等待完成后 resumeSearch()
+                        if (obj.optBoolean("blocked") && resumeCb == null) {
+                            resumeCb = { step(i + 1) }
+                            event?.invoke(
+                                "captcha",
+                                JSONObject().put("url", url).put("name", ch.name).toString()
+                            )
+                            return@commit
                         }
                         event?.invoke(
                             "channel",
