@@ -348,13 +348,13 @@ function onDone(d){
       ? '<button class="chip" data-login="'+Q(c.id)+'" style="margin-top:6px">去登录 '+Q(c.name)+'</button>' : '';
     return '<div class="chrow" style="padding:8px 0"><div class="chhead"><div class="grow"><div class="nm" style="font-size:13.5px">'+Q(c.name)+'</div></div>'+tag+'</div>'+extra+loginBtn+'</div>';
   }).join("");
-  box.querySelectorAll("button[data-login]").forEach(function(b){
-    b.onclick = function(){ var u = chUrls[b.dataset.login]; if (u) J("open",{url:u}); };
-  });
   box.innerHTML = '<div class="card"><div class="row" style="margin-bottom:4px"><b style="font-size:14px">本次结果</b><span style="flex:1"></span>' +
     '<span class="src">新增 '+d.newCount+'</span><span class="src">池中 '+d.total+'</span>' +
     (d.filtered ? '<span class="src">已过滤 ' + d.filtered + ' 条不相关</span>' : '') + '</div>' + rows +
     '<div class="hint" style="margin-top:8px">点下方「岗位池」筛选、收藏、打开详情投递。某站 0 条多是没登录或触发验证。</div></div>';
+  box.querySelectorAll("button[data-login]").forEach(function(b){
+    b.onclick = function(){ var u = chUrls[b.dataset.login]; if (u) J("open",{url:u}); };
+  });
   refreshPool();
   var b = J("boot");
   updateBadge(b.countAll||0, b.countNew||0);
