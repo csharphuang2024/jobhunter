@@ -291,7 +291,7 @@ class MainActivity : Activity() {
     private fun searchAndCollect() {
         val kw = engine.settings().optString("kw", "")
         if (kw.isBlank()) { Toast.makeText(this, "先在「找活」填关键词", Toast.LENGTH_SHORT).show(); return }
-        engine.injectSearch(browser, kw)
+        engine.injectSearch(browser, kw) { }
         var tries = 0
         val poll = object : Runnable {
             override fun run() {
