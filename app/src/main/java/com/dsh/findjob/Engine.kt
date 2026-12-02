@@ -291,6 +291,14 @@ class Engine(private val ctx: Context) {
         } catch (e: Exception) {}
     }
 
+    private val RESULT_JS =
+        "(function(){" +
+        "var a=document.querySelectorAll('a[href*=job_detail],a[href*=/job/],a[href*=/position/],a[href*=/jobs/],a[href*=zhiwei]').length;" +
+        "var c=document.querySelectorAll('.job-card,.job-card-wrapper,[class*=job-card],[class*=position-card],.joblist-box__item,.itemlist li').length;" +
+        "var t=(document.body&&document.body.innerText)||'';" +
+        "var s=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|\\d{3,6}\\s*元|面议)/.test(t)?1:0;" +
+        "return (a+c>=5||(s&&t.length>400))?1:0})()"
+
     private val DEBUG_JS =
         "(function(){var b=document.body||{};var t=(b.innerText||'');" +
         "var a=document.querySelectorAll('a[href]');var jd=document.querySelectorAll('a[href*=\\\"job_detail\\\"],a[href*=\\\"/job/\\\"]').length;" +
@@ -436,15 +444,26 @@ class Engine(private val ctx: Context) {
             try {
                 w.evaluateJavascript(injectSearchJs(autoSearchKw), null)
             } catch (e: Exception) {}
-            main.postDelayed({
-                if (doneFlag) return@postDelayed
-                try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
-                main.postDelayed({ extractNow(w) }, 1600)
-            }, 3600)
+            main.postDelayed({ waitResult(w, 0) }, 3000)
             return
         }
         try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
         main.postDelayed({ extractNow(w) }, 1200)
+    }
+
+    private fun waitResult(w: WebView, tries: Int) {
+        if (doneFlag) return
+        try {
+            w.evaluateJavascript(RESULT_JS) { r ->
+                val ok = (r ?: "").trim('"').toIntOrNull() == 1
+                if (ok || tries >= 14) {
+                    try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
+                    main.postDelayed({ extractNow(w) }, 1200)
+                } else {
+                    main.postDelayed({ waitResult(w, tries + 1) }, 600)
+                }
+            }
+        } catch (e: Exception) { extractNow(w) }
     }
 
     private fun extractNow(w: WebView) {
@@ -453,6 +472,12 @@ class Engine(private val ctx: Context) {
             w.evaluateJavascript("(function(){var __r=" + extractor + ";return __r;})()") { raw ->
                 if (doneFlag) return@evaluateJavascript
                 val body = decodeJs(raw)
+                run {
+                    val o = parse(body)
+                    val arr = o.optJSONArray("items") ?: JSONArray()
+                    val sample = if (arr.length() > 0) arr.optJSONObject(0)?.optString("t") ?: "" else ""
+                    dbg("EXTRACT n=" + arr.length() + " first=" + sample + " blocked=" + o.optBoolean("blocked"))
+                }
                 if (body.contains("\"items\":[]") && !retried) {
                     retried = true
                     main.postDelayed({ extractNow(w) }, 2200)
