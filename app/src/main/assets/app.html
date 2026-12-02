@@ -616,7 +616,11 @@ function init(){
       else if (type==="collect") onCollect(d);
     else if (type==="supplement") { toast("本地只拿到 "+ (d.got||0) +" 条，正在自动补充全国岗位…"); }
     };
-    dlog("INIT bound ok");
+    $("#citySearch").oninput = function(){ renderCityGrid(this.value); };
+    $("#citySearch").onkeydown = function(e){ if (e.key === "Enter") { var f = document.querySelector("#cityGrid .chip"); if (f) pickCity(f.dataset.c); } };
+    $("#cityClose").onclick = function(){ $("#cityModal").style.display = "none"; };
+    $("#cityModal").onclick = function(e){ if (e.target === this) this.style.display = "none"; };
+    dlog("city picker bound");
     boot();
   } catch(e) { dlog("INIT_THROW " + e + " STACK " + (e && e.stack ? e.stack.split("\n").slice(0,4).join(" | ") : "")); showErr("初始化失败：" + e); }
 }
