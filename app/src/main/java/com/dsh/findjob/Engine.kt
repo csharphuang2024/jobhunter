@@ -915,25 +915,25 @@ class Engine(private val ctx: Context) {
                                 "结果偏少：多数情况下是没在这个应用里登录"
                             else -> ""
                         }
-                        // 检测到滑块/验证：把页面交给用户，等待完成后 resumeSearch()
-                        if (obj.optBoolean("blocked") && resumeCb == null) {
+                        val paused = obj.optBoolean("blocked") && resumeCb == null
+                        if (paused) {
                             resumeCb = { step(i + 1) }
                             event?.invoke(
                                 "captcha",
                                 JSONObject().put("url", url).put("name", ch.name).toString()
                             )
-                            return@commit
+                        } else {
+                            event?.invoke(
+                                "channel",
+                                JSONObject().put("id", ch.id).put("name", ch.name + (if (tag == "全国") "（全国补充）" else ""))
+                                    .put("count", r[0]).put("found", all.size)
+                                    .put("dom", domList.size).put("api", apiList.size).put("dropped", r[1])
+                                    .put("hint", hint)
+                                    .put("blocked", obj.optBoolean("blocked"))
+                                    .put("login", obj.optBoolean("needLogin")).put("url", url).toString()
+                            )
+                            main.postDelayed({ step(i + 1) }, 200)
                         }
-                        event?.invoke(
-                            "channel",
-                            JSONObject().put("id", ch.id).put("name", ch.name + (if (tag == "全国") "（全国补充）" else ""))
-                                .put("count", r[0]).put("found", all.size)
-                                .put("dom", domList.size).put("api", apiList.size).put("dropped", r[1])
-                                .put("hint", hint)
-                                .put("blocked", obj.optBoolean("blocked"))
-                                .put("login", obj.optBoolean("needLogin")).put("url", url).toString()
-                        )
-                        main.postDelayed({ step(i + 1) }, 200)
                     }
 
                     val urls = apiUrls(ch, keyword, city)
