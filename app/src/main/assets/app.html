@@ -267,7 +267,8 @@ function bootInner(){
   renderSearch();
   renderChannels();
   renderMe();
-  updateBadge(b.countAll||0, b.countNew||0);
+  var c0 = J("counts", {queryKw: S.kw || ""}) || {};
+  updateBadge(c0.current||0, c0.all||0);
   refreshPool();
   dlog("boot: ok channels=" + S.channels.length + " cities=" + (S.cities||[]).length);
 }
@@ -385,8 +386,10 @@ function renderSearch(){
   var box = $("#results");
   box.innerHTML = '<div class="empty">输入关键词，点「开始搜索」，会依次打开各渠道页面解析岗位。<br>第一次建议先到「渠道」里各站点登录一次。</div>';
 }
-function updateBadge(all, nw){
-  $("#poolBadge").textContent = (nw>0?"新"+nw+" / ":"") + all;
+function updateBadge(cur, all){
+  var b = $("#poolBadge");
+  if (b) b.textContent = cur + " / " + all;
+  b && (b.title = "当前搜索 " + cur + " 条 / 历史 " + all + " 条");
 }
 function setProgress(done, total, name){
   var p = $("#pbar");
@@ -419,19 +422,21 @@ function onDone(d){
       ? '<button class="chip" data-login="'+Q(c.id)+'" style="margin-top:6px">去登录 '+Q(c.name)+'</button>' : '';
     return '<div class="chrow" style="padding:8px 0"><div class="chhead"><div class="grow"><div class="nm" style="font-size:13.5px">'+Q(c.name)+'</div></div>'+tag+'</div>'+extra+loginBtn+'</div>';
   }).join("");
+  S.poolQuery = S.kw || "";
+  var cnt = J("counts", {queryKw: S.poolQuery || ""}) || {};
   box.innerHTML = '<div class="card"><div class="row" style="margin-bottom:4px"><b style="font-size:14px">本次结果</b><span style="flex:1"></span>' +
-    '<span class="src">新增 '+d.newCount+'</span><span class="src">池中 '+d.total+'</span>' +
+    '<span class="src">本次新增 '+d.newCount+'</span><span class="src">当前搜索 '+ (cnt.current||0) +'</span>' +
     (d.filtered ? '<span class="src">已过滤 ' + d.filtered + ' 条不相关</span>' : '') + '</div>' + rows +
     '<div class="hint" style="margin-top:8px">点下方「岗位池」筛选、收藏、打开详情投递。某站 0 条多是没登录或触发验证。</div></div>';
   box.querySelectorAll("button[data-login]").forEach(function(b){
     b.onclick = function(){ var u = loginUrls[b.dataset.login] || chUrls[b.dataset.login]; if (u) J("open",{url:u}); };
   });
-  S.poolQuery = S.kw || "";
   S.poolScope = "current";
   refreshPool();
   var b = J("boot");
-  updateBadge(b.countAll||0, b.countNew||0);
-  toast("搜索完成：新增 "+d.newCount);
+  var cnt2 = J("counts", {queryKw: S.poolQuery || ""}) || {};
+  updateBadge(cnt2.current||0, cnt2.all||0);
+  toast("搜索完成：新增 "+d.newCount + "（当前搜索共 " + (cnt2.current||0) + " 条）");
 }
 function onCollect(d){
   toast(d.found? ("解析到 "+d.found+" 条，入库 "+d.count) : "本页没有解析到岗位");
