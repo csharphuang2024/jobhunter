@@ -786,6 +786,7 @@ class Engine(private val ctx: Context) {
                         newCount += r[0]
                         total += all.size
                         per.put(ch.id + "@" + tag, r[0])
+                        dbg("COMMIT " + ch.id + " found=" + all.size + " added=" + r[0] + " dropped=" + r[1] + " first=" + (all.firstOrNull()?.optString("t") ?: ""))
                         val hint = when {
                             all.isEmpty() -> "没取到数据：可能被风控，或需要在这个应用里登录"
                             r[0] <= 2 && ch.id in listOf("zhipin", "zhaopin", "51job", "lagou", "liepin") ->
