@@ -401,6 +401,11 @@ function setProgress(done, total, name){
 function onProgress(d){ setProgress(d.i, d.n, d.name); }
 function onChannel(d){
   chStats[d.id] = d;
+  // 采集过程中实时刷新顶部"当前 / 历史"
+  try {
+    var lc = J("counts", {queryKw: S.kw || ""}) || {};
+    updateBadge(lc.current||0, lc.all||0);
+  } catch (e) {}
   if (d.url) chUrls[d.id] = d.url;
   if (LOGIN_URLS[d.id]) loginUrls[d.id] = LOGIN_URLS[d.id];
   if (d.blocked) toast(d.name + "：触发验证，建议到「打开站点」手动过一下");
