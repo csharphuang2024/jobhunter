@@ -398,6 +398,7 @@ class Engine(private val ctx: Context) {
             autoSearchKw = keyword
             pageLoads = 0
             probeTries = 0
+            injectedOnce = false
             lastUrl = ""
             try {
                 val w = ensureWeb()
@@ -412,7 +413,15 @@ class Engine(private val ctx: Context) {
                         if (doneFlag) return
                         pageLoads++
                         try { view?.evaluateJavascript(HOOK_JS, null) } catch (e: Exception) {}
-                        main.postDelayed({ probeReady(w, 0) }, 1200)
+                        if (autoSearchFlag && !injectedOnce && autoSearchKw.isNotBlank()) {
+                            injectedOnce = true
+                            main.postDelayed({
+                                try { w.evaluateJavascript(injectSearchJs(autoSearchKw), null) } catch (e: Exception) {}
+                                main.postDelayed({ waitResult(w, 0) }, 2200)
+                            }, 1200)
+                        } else {
+                            main.postDelayed({ probeReady(w, 0) }, 1200)
+                        }
                     }
                     override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
                         failCrawl()
@@ -461,6 +470,7 @@ class Engine(private val ctx: Context) {
     }
 
     private var pageLoads = 0
+    private var injectedOnce = false
     private var probeTries = 0
     private var lastUrl = ""
     private var autoSearchFlag = false
@@ -468,8 +478,9 @@ class Engine(private val ctx: Context) {
 
     private fun scrollThenExtract(w: WebView) {
         if (doneFlag) return
-        if (autoSearchFlag && autoSearchKw.isNotBlank()) {
+        if (autoSearchFlag && autoSearchKw.isNotBlank() && !injectedOnce) {
             autoSearchFlag = false
+            injectedOnce = true
             try {
                 w.evaluateJavascript(injectSearchJs(autoSearchKw), null)
             } catch (e: Exception) {}
