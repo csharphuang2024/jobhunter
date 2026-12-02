@@ -145,7 +145,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         val rules = listOf(
             "移动端" to Regex("(android|安卓|ios|flutter|鸿蒙|harmony|移动端|客户端|app开发)", RegexOption.IGNORE_CASE),
             "前端" to Regex("(前端|web前端|vue|react|h5|小程序)", RegexOption.IGNORE_CASE),
-            "后端/服务端" to Regex("(后端|服务端|java|golang|php|python|node|c\+\+|c#|\.net)", RegexOption.IGNORE_CASE),
+            "后端/服务端" to Regex("(后端|服务端|java|golang|php|python|node|c#|net开发|服务端开发)", RegexOption.IGNORE_CASE),
             "算法/AI" to Regex("(算法|机器学习|深度学习|大模型|ai|人工智能|推荐系统|nlp|cv|图像|语音)", RegexOption.IGNORE_CASE),
             "测试" to Regex("(测试|qa|自动化测试|性能测试)", RegexOption.IGNORE_CASE),
             "运维/网络" to Regex("(运维|sre|网络工程|系统管理|dba|网络安全|安全工程)", RegexOption.IGNORE_CASE),
