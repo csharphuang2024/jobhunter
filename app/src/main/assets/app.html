@@ -186,6 +186,7 @@ var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, 
 var TYPES = [["auto","自动"],["white","普通白领"],["tech","互联网技术"],["senior","中高端"],["fresh","应届实习"],["blue","蓝领本地"],["medical","医疗医护"],["hotel","酒店餐饮"],["gov","国企事业"]];
 var curJobs = [];
 var chStats = {};
+var chUrls = {};
 var lastSummary = null;
 
 function J(m, a){
@@ -327,6 +328,7 @@ function setProgress(done, total, name){
 function onProgress(d){ setProgress(d.i, d.n, d.name); }
 function onChannel(d){
   chStats[d.id] = d;
+  if (d.url) chUrls[d.id] = d.url;
   if (d.blocked) toast(d.name + "：触发验证，建议到「打开站点」手动过一下");
   else if (d.login) toast(d.name + "：需要登录，先到「渠道」里登录一次");
   else toast(d.name + "：" + (d.found||0) + " 条");
@@ -341,8 +343,14 @@ function onDone(d){
     var tag = c.blocked ? '<span class="src" style="color:#b06000;background:#fef1e6">触发验证</span>'
       : c.login ? '<span class="src" style="color:#b06000;background:#fef1e6">需登录</span>'
       : (c.found ? '<span class="src" style="color:#0f9d58;background:#e6f4ea">'+c.found+' 条</span>' : '<span class="src" style="color:#8a929d">0 条</span>');
-    return '<div class="chrow" style="padding:8px 0"><div class="chhead"><div class="grow"><div class="nm" style="font-size:13.5px">'+Q(c.name)+'</div></div>'+tag+'</div></div>';
+    var extra = c.hint ? '<div class="hint" style="margin:4px 0 0;color:#b06000">'+Q(c.hint)+'</div>' : '';
+    var loginBtn = (c.hint || c.login || c.blocked) && chUrls[c.id]
+      ? '<button class="chip" data-login="'+Q(c.id)+'" style="margin-top:6px">去登录 '+Q(c.name)+'</button>' : '';
+    return '<div class="chrow" style="padding:8px 0"><div class="chhead"><div class="grow"><div class="nm" style="font-size:13.5px">'+Q(c.name)+'</div></div>'+tag+'</div>'+extra+loginBtn+'</div>';
   }).join("");
+  box.querySelectorAll("button[data-login]").forEach(function(b){
+    b.onclick = function(){ var u = chUrls[b.dataset.login]; if (u) J("open",{url:u}); };
+  });
   box.innerHTML = '<div class="card"><div class="row" style="margin-bottom:4px"><b style="font-size:14px">本次结果</b><span style="flex:1"></span>' +
     '<span class="src">新增 '+d.newCount+'</span><span class="src">池中 '+d.total+'</span>' +
     (d.filtered ? '<span class="src">已过滤 ' + d.filtered + ' 条不相关</span>' : '') + '</div>' + rows +

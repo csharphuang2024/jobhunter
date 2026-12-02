@@ -648,12 +648,19 @@ class Engine(private val ctx: Context) {
                         filtered += r[1]
                         newCount += r[0]
                         total += all.size
+                        val hint = when {
+                            all.isEmpty() -> "没取到数据：可能被风控，或需要在这个应用里登录"
+                            r[0] <= 3 && ch.id in listOf("zhipin", "zhaopin", "51job", "lagou", "liepin") ->
+                                "结果偏少：多数情况下是没在这个应用里登录"
+                            else -> ""
+                        }
                         per.put(ch.id, r[0])
                         event?.invoke(
                             "channel",
                             JSONObject().put("id", ch.id).put("name", ch.name).put("count", r[0])
                                 .put("found", all.size).put("dom", domList.size).put("api", apiList.size)
                                 .put("dropped", r[1])
+                                .put("hint", hint)
                                 .put("blocked", obj.optBoolean("blocked"))
                                 .put("login", obj.optBoolean("needLogin")).put("url", url).toString()
                         )
