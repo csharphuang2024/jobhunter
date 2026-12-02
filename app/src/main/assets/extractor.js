@@ -79,7 +79,7 @@
   function build(card, linkEl, cfg) {
     if (!card) return null;
     var text = txt(card);
-    if (!text || text.length < 6 || text.length > 1200) return null;
+    if (!text || text.length < 6 || text.length > 1200) { D.r_text++; return null; }
     var lines = text.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
 
     var title = cfg ? pick(card, cfg.title || []) : '';
@@ -95,9 +95,9 @@
       }
     }
     title = clean(title).slice(0, 60);
-    if (!title || title.length < 3) return null;
-    if (BAD.test(title)) return null;
-    if (!ROLE_WORD.test(title) && !SAL.test(text)) return null;
+    if (!title || title.length < 3) { D.r_title++; return null; }
+    if (BAD.test(title)) { D.r_bad++; return null; }
+    if (!ROLE_WORD.test(title) && !SAL.test(text)) { D.r_role++; return null; }
 
     var sm = text.match(SAL);
     var salary = sm ? sm[0].replace(/\s+/g, '') : '';
@@ -155,7 +155,8 @@
   }
 
   var items = [];
-  var D = { a_total: 0, a_nolink: 0, a_long: 0, a_nocard: 0, a_fail: 0, built: 0 };
+  var D = { a_total: 0, a_nolink: 0, a_long: 0, a_nocard: 0, a_fail: 0, built: 0,
+    r_text: 0, r_title: 0, r_bad: 0, r_role: 0, r_url: 0 };
   var cfg = cfgFor();
   var bodyText = txt(document.body).slice(0, 200000);
 
