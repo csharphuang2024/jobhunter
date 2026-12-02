@@ -385,9 +385,10 @@ class Engine(private val ctx: Context) {
 
     private val PROBE_JS =
         "(function(){var t=(document.body&&document.body.innerText)||'';" +
-        "var a=document.querySelectorAll('a[href*=\\\"job\\\"],a[href*=\\\"position\\\"],a[href*=\\\"zhaopin\\\"]').length;" +
-        "var s=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|面议)/.test(t)?1:0;" +
-        "return (a>=3||s?10000:0)+Math.min(t.length,9999)})()"
+        "var a=document.querySelectorAll('a[href*=job_detail],a[href*=/position/],a[href*=/jobs/],a[href*=zhiwei]').length;" +
+        "var s=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|\\d{3,6}\\s*元|面议)/.test(t)&&t.length>800?1:0;" +
+        "return (a>=5||s)?10000+Math.min(t.length,9999):Math.min(t.length,9999)})()"
+
 
     fun crawl(url: String, autoSearch: Boolean = false, keyword: String = "", timeoutMs: Long = 45000, cb: (String) -> Unit) {
         main.post {
