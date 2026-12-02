@@ -269,6 +269,13 @@ class MainActivity : Activity() {
 
                 "analysis" -> engine.analysisJson().toString()
 
+                "hot" -> {
+                    engine.fetchOnlineHot { result ->
+                        pushEvent("hotdata", result.toString())
+                    }
+                    ok()
+                }
+
                 "sources" -> engine.sourcesJson(a.optString("queryKw", ""), a.optBoolean("all", true)).toString()
 
                 "dump" -> {

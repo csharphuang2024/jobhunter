@@ -116,45 +116,28 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
 
   <section class="page" id="p-analysis">
     <div class="card">
-      <div class="row"><b style="font-size:15px">岗位热度分析</b><span style="flex:1"></span>
+      <div class="row"><b style="font-size:15px">全网热门岗位</b><span style="flex:1"></span>
         <button class="sm ghost" id="anReload">刷新</button></div>
-      <div class="hint" id="anMeta">按你采集到的岗位实时统计</div>
+      <div class="hint" id="anMeta">每次进入本页，从招聘平台公开首页重新抓取</div>
+      <div class="hint" id="anSrcNote" style="color:#8a929d"></div>
     </div>
     <div class="card">
-      <h3>🔥 热门岗位 TOP5（具体岗位名）</h3>
-      <div id="anHot"></div>
+      <h3>🔥 热门岗位 TOP5</h3>
+      <div id="anHot"><div class="hint">正在从网上抓取…</div></div>
     </div>
     <div class="card">
-      <h3>🚀 新兴/潜力岗位 TOP5</h3>
-      <div id="anEmerging"></div>
+      <h3>🚀 新兴/潜力方向 TOP5</h3>
+      <div id="anEmerging"><div class="hint">正在从网上抓取…</div></div>
     </div>
     <div class="card">
-      <h3>💰 高薪岗位 TOP5（平均月薪）</h3>
-      <div id="anHigh"></div>
+      <h3>各平台热门词</h3>
+      <div id="anPlatforms"></div>
     </div>
     <div class="card">
-      <h3>📈 上升最快 TOP5（近3天新增）</h3>
-      <div id="anRising"></div>
-    </div>
-    <div class="card">
-      <h3>岗位大类分布</h3>
-      <div id="anTop"></div>
-    </div>
-    <div class="card">
-      <h3>平台分布</h3>
-      <div id="anSrc"></div>
-    </div>
-    <div class="card">
-      <h3>城市 TOP5</h3>
-      <div id="anCity"></div>
-    </div>
-    <div class="card">
-      <h3>近 7 天采集趋势</h3>
-      <div id="anDays" style="display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:6px"></div>
-    </div>
-    <div class="card">
-      <h3>类别平均薪资（K/月）</h3>
-      <div id="anSalary"></div>
+      <h3>说明</h3>
+      <div class="hint">数据来自 BOSS直聘 / 智联招聘 的公开首页「热门职位」，
+        与你自己的采集无关；每次进入或点「刷新」都会重新抓取。
+        岗位池里的个人统计在「岗位池」页。</div>
     </div>
   </section>
 
@@ -565,85 +548,32 @@ function barRow(label, n, max, extra){
     '<div style="height:8px;background:#eef1f5;border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:'+pct+'%;background:linear-gradient(90deg,#1a73e8,#5aa2ff)"></i></div>' +
     '</div>';
 }
-function renderAnalysis(){
-  var d = J("analysis") || {};
-  var total = d.total || 0;
-  $("#anMeta").textContent = total
-    ? "已采集 " + total + " 条岗位，实时统计（每次进入本页重新计算）"
-    : "还没有岗位数据：先去「找活」搜几个关键词，这里就会出统计";
-  function titleRow(i, name, n, extra, color){
-    var max = 1;
-    var list = [d.hotTitles||[], d.emergingTitles||[], d.highPayTitles||[], d.risingTitles||[]];
-    return '<div class="row" style="align-items:flex-start;margin-bottom:10px">' +
-      '<div style="width:22px;font-weight:700;color:'+(color||"#1a73e8")+'">'+(i+1)+'</div>' +
-      '<div class="grow" style="min-width:0">' +
-      '<div style="font-size:14px;font-weight:600;line-height:1.35;word-break:break-all">'+Q(name)+'</div>' +
-      '<div class="hint" style="margin-top:2px">'+extra+'</div></div></div>';
-  }
-  function salaryTag(k){ return k > 0 ? (k + "K/月") : "薪资未标注"; }
-
-  var hot = d.hotTitles || [];
-  $("#anHot").innerHTML = hot.length ? hot.map(function(t,i){
-    return titleRow(i, t.name, t.n, "出现 " + t.n + " 次 · 平均 " + salaryTag(t.avgK) + " · 热度 " + t.n*10, "#e8710a");
-  }).join("") : '<div class="hint">暂无数据</div>';
-
-  var em = d.emergingTitles || [];
-  $("#anEmerging").innerHTML = em.length ? em.map(function(t,i){
-    return titleRow(i, t.name, t.n, "需求 " + t.n + " 次 · 平均 " + salaryTag(t.avgK), "#0f9d58");
-  }).join("") : '<div class="hint">这次采集里还没出现 AI/新兴方向的岗位，多搜「AI视频」「大模型」等关键词</div>';
-
-  var hp = d.highPayTitles || [];
-  $("#anHigh").innerHTML = hp.length ? hp.map(function(t,i){
-    return titleRow(i, t.name, t.n, t.avgK + "K/月 · 共 " + t.n + " 条", "#d93025");
-  }).join("") : '<div class="hint">岗位里暂时没有可解析的薪资</div>';
-
-  var rs = d.risingTitles || [];
-  $("#anRising").innerHTML = rs.length ? rs.map(function(t,i){
-    var dlt = (t.delta > 0 ? "+" : "") + t.delta;
-    return titleRow(i, t.name, t.n, "近3天 " + t.new3 + " 条 · 比前3天 " + dlt + " · 共 " + t.n + " 条", "#0f9d58");
-  }).join("") : '<div class="hint">暂无数据</div>';
-
-  var cats = d.cats || [];
-  var maxC = cats.length ? cats[0].n : 0;
-  var top = cats.slice(0,5).map(function(c,i){
-    return barRow((i+1)+". "+c.name, c.n, maxC);
-  }).join("");
-  $("#anTop").innerHTML = top || '<div class="hint">暂无数据</div>';
-
-  var src = d.sources || [];
-  var maxS = src.length ? src[0].n : 0;
-  $("#anSrc").innerHTML = src.length ? src.map(function(s){
-    var pct = maxS ? Math.round(s.n / maxS * 100) : 0;
-    return '<div class="row" style="font-size:13px;margin-bottom:8px"><span class="grow">'+Q(s.name)+'</span>' +
-      '<span style="width:110px;height:8px;background:#eef1f5;border-radius:5px;overflow:hidden;display:inline-block;margin-right:8px">' +
-      '<i style="display:block;height:100%;width:'+pct+'%;background:#0f9d58"></i></span><b>'+s.n+'</b></div>';
-  }).join("") : '<div class="hint">暂无数据</div>';
-
-  var city = d.cities || [];
-  var maxCity = city.length ? city[0].n : 0;
-  $("#anCity").innerHTML = city.length ? city.map(function(c){
-    return barRow(c.name, c.n, maxCity);
-  }).join("") : '<div class="hint">暂无数据</div>';
-
-  var days = d.days || [];
-  var maxD = 1; days.forEach(function(x){ if (x.n > maxD) maxD = x.n });
-  $("#anDays").innerHTML = days.map(function(x){
-    var hgt = Math.max(4, Math.round(x.n / maxD * 100));
-    return '<div style="flex:1;text-align:center">' +
-      '<div style="height:'+hgt+'px;background:linear-gradient(180deg,#4f9bff,#1a73e8);border-radius:4px 4px 0 0"></div>' +
-      '<div style="font-size:10.5px;color:#7c848f;margin-top:4px">'+Q(x.d)+'</div>' +
-      '<div style="font-size:10.5px;color:#3b434e">'+x.n+'</div></div>';
-  }).join("");
-
-  var withSal = cats.filter(function(c){ return c.avgK > 0 }).slice(0,6);
-  var maxK = 0; withSal.forEach(function(c){ if (c.avgK > maxK) maxK = c.avgK });
-  $("#anSalary").innerHTML = withSal.length ? withSal.map(function(c){
-    var pct = maxK ? Math.round(c.avgK / maxK * 100) : 0;
-    return '<div style="margin-bottom:9px"><div class="row" style="font-size:13px;margin-bottom:3px">' +
-      '<span class="grow">'+Q(c.name)+'</span><b>'+c.avgK+'K</b></div>' +
-      '<div style="height:8px;background:#eef1f5;border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:'+pct+'%;background:linear-gradient(90deg,#e8710a,#f7b267)"></i></div></div>';
-  }).join("") : '<div class="hint">岗位里暂时没有可解析的薪资</div>';
+function renderHotOnline(){
+  $("#anMeta").textContent = "正在从招聘平台公开数据抓取…";
+  $("#anHot").innerHTML = '<div class="hint">加载中…</div>';
+  $("#anEmerging").innerHTML = '<div class="hint">加载中…</div>';
+  $("#anPlatforms").innerHTML = "";
+  J("hot");
 }
+function renderHotData(d){
+  d = d || {};
+  var hot = d.hot || [], em = d.emerging || [], pls = d.platforms || [];
+  $("#anMeta").textContent = "更新于 " + (d.updated || "刚刚") + " · 来源：招聘平台公开首页";
+  $("#anSrcNote").textContent = pls.map(function(p){ return p.name + " " + (p.n||0) + " 个热词"; }).join(" · ");
+  function row(i, name, color){
+    return '<div class="row" style="margin-bottom:9px"><div style="width:22px;font-weight:700;color:'+(color||"#e8710a")+'">'+(i+1)+'</div>' +
+      '<div class="grow" style="font-size:14px;font-weight:600">'+Q(name)+'</div></div>';
+  }
+  $("#anHot").innerHTML = hot.length ? hot.slice(0,5).map(function(t,i){ return row(i, t.name); }).join("")
+    : '<div class="hint">没抓到热词：可能被风控，点「刷新」或在「渠道」里打开站点后再试</div>';
+  $("#anEmerging").innerHTML = em.length ? em.slice(0,5).map(function(t,i){ return row(i, t.name, "#0f9d58"); }).join("")
+    : '<div class="hint">这次没抓到 AI/新兴方向的热词，点「刷新」重试</div>';
+  $("#anPlatforms").innerHTML = pls.length ? pls.map(function(p){
+    var ws = (p.words || []).slice(0, 12).map(function(w){ return '<span class="chip" style="margin:0 6px 6px 0">'+Q(w)+'</span>' }).join("");
+    return '<div style="margin-bottom:10px"><div style="font-size:13px;font-weight:600;margin-bottom:6px">'+Q(p.name)+'</div>' + (ws || '<div class="hint">无</div>') + '</div>';
+  }).join("") : '<div class="hint">暂无数据</div>';
+}
+function renderAnalysis(){ renderHotOnline(); }
 function renderChannels(){
   var box = $("#chList"); box.innerHTML="";
   S.channels.forEach(function(c){
@@ -813,11 +743,12 @@ function init(){
       else if (type==="done") onDone(d);
       else if (type==="collect") onCollect(d);
     else if (type==="supplement") { toast("本地只拿到 "+ (d.got||0) +" 条，正在自动补充全国岗位…"); }
+    else if (type==="hotdata") renderHotData(d);
     };
     $("#poolScopeSeg").querySelectorAll("button").forEach(function(b){
       b.onclick = function(){ S.poolScope = b.dataset.scope; refreshPool(); };
     });
-    $("#anReload").onclick = function(){ renderAnalysis(); toast("已重新计算"); };
+    $("#anReload").onclick = function(){ renderHotOnline(); toast("正在重新抓取…"); };
   $("#citySearch").oninput = function(){ renderCityGrid(this.value); };
     $("#citySearch").onkeydown = function(e){ if (e.key === "Enter") { var f = document.querySelector("#cityGrid .chip"); if (f) pickCity(f.dataset.c); } };
     $("#cityClose").onclick = function(){ $("#cityModal").style.display = "none"; };
