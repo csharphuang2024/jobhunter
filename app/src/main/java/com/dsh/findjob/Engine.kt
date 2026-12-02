@@ -451,6 +451,14 @@ class Engine(private val ctx: Context) {
             w.evaluateJavascript(PROBE_JS) { raw ->
                 if (doneFlag) return@evaluateJavascript
                 val n = raw.trim('"').toDoubleOrNull()?.toInt() ?: 0
+                val u = w.url ?: ""
+                val looksResults = u.contains("query=") || u.contains("/sou/") || u.contains("/search") ||
+                    u.contains("kw=") || u.contains("/jobs/") || u.contains("job_detail/?")
+                if (injectedOnce && !looksResults && tries < 24) {
+                    // 注入搜索后还没到结果页（BOSS 会先跳首页），继续等
+                    main.postDelayed({ probeReady(w, tries + 1) }, 700)
+                    return@evaluateJavascript
+                }
                 if (n >= 10000) {
                     try { w.evaluateJavascript(DEBUG_JS) { d -> dbg("PAGE " + (d ?: "")) } } catch (e: Exception) {}
                     scrollThenExtract(w)
