@@ -476,7 +476,7 @@ class Engine(private val ctx: Context) {
                     val o = parse(body)
                     val arr = o.optJSONArray("items") ?: JSONArray()
                     val sample = if (arr.length() > 0) arr.optJSONObject(0)?.optString("t") ?: "" else ""
-                    dbg("EXTRACT n=" + arr.length() + " first=" + sample + " blocked=" + o.optBoolean("blocked"))
+                    dbg("EXTRACT n=" + arr.length() + " first=" + sample + " diag=" + o.optJSONObject("diag") + " blocked=" + o.optBoolean("blocked"))
                 }
                 if (body.contains("\"items\":[]") && !retried) {
                     retried = true
@@ -516,7 +516,7 @@ class Engine(private val ctx: Context) {
         val lagouCity = try { URLEncoder.encode(city.name, "UTF-8") } catch (e: Exception) { city.name }
         return when (ch.id) {
             "zhipin" -> (1..3).map {
-                "https://www.zhipin.com/wapi/zpgeek/search/joblist.json?scene=1&query=" + kw +
+                "https://m.zhipin.com/wapi/zpgeek/search/joblist.json?scene=1&query=" + kw +
                     "&city=" + city.zhipin + "&page=" + it + "&pageSize=30"
             }
             "zhaopin" -> listOf(

@@ -151,6 +151,7 @@
   }
 
   var items = [];
+  var D = { a_total: 0, a_nolink: 0, a_long: 0, a_nocard: 0, a_fail: 0, built: 0 };
   var cfg = cfgFor();
   var bodyText = txt(document.body).slice(0, 200000);
 
@@ -171,12 +172,13 @@
     var anchors = [].slice.call(document.querySelectorAll('a[href]'));
     for (var ai = 0; ai < anchors.length && items.length < 120; ai++) {
       var a = anchors[ai];
+      D.a_total++;
       var href = (a.getAttribute('href') || a.href || '') + '';
-      if (href.indexOf('javascript:') === 0) continue;
+      if (href.indexOf('javascript:') === 0) { D.a_nolink++; continue; }
       var looksJob = JOB_URL.test(href) || /job|position|zhaopin|zhiwei|gongzuo/i.test(href);
-      if (!looksJob) continue;
+      if (!looksJob) { D.a_nolink++; continue; }
       var at = clean(oneLine(a));
-      if (at.length > 120) continue;
+      if (at.length > 200) { D.a_long++; continue; }
       // 从链接自身向上找：文本量 20~420 且能容纳标题/公司/城市的最小容器
       var card = a, best = null;
       for (var d = 0; d < 6 && card; d++) {
@@ -185,10 +187,11 @@
         if (tl > 420) break;
         card = card.parentElement;
       }
-      if (!best) continue;
+      if (!best) { D.a_nocard++; continue; }
       card = best;
       var it2 = build(card || a, a, cfg);
-      if (it2) { if (!it2.t) it2.t = at || clean(txt(card)); items.push(it2); }
+      if (it2) { if (!it2.t) it2.t = at || clean(txt(card)); items.push(it2); D.built++; }
+      else { D.a_fail++; }
     }
   }
 
@@ -239,6 +242,7 @@
   if (blockedMark.test(bodyText.slice(0, 4000)) || /验证|verify/i.test(document.title || '')) res.blocked = true;
   if (!items.length && /(登录后查看|请登录|扫码登录)/.test(bodyText.slice(0, 3000))) res.needLogin = true;
 
+  res.diag = D;
   res.items = dedupe(items);
   res.count = res.items.length;
   return JSON.stringify(res);
