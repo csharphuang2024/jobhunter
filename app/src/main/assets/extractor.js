@@ -81,6 +81,18 @@
     var text = txt(card);
     if (!text || text.length < 6 || text.length > 1200) { D.r_text++; return null; }
     var lines = text.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    // 卡片文字整块无换行时（BOSS 移动端），退化为叶子节点取行
+    if (lines.length < 2) {
+      var leaves = card.querySelectorAll("*");
+      var ls = [];
+      for (var lx = 0; lx < leaves.length && ls.length < 40; lx++) {
+        var el2 = leaves[lx];
+        if (el2.children && el2.children.length) continue;
+        var t2 = clean(oneLine(el2));
+        if (t2 && t2.length <= 60 && ls.indexOf(t2) < 0) ls.push(t2);
+      }
+      if (ls.length) lines = ls;
+    }
 
     var title = cfg ? pick(card, cfg.title || []) : '';
     if (!title) title = pick(card, ['[class*="job-name"]', '[class*="job-title"]', '[class*="jobname"]', 'h2', 'h3', 'strong', 'a']);
