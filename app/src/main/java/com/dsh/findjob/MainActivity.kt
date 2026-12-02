@@ -319,10 +319,22 @@ class MainActivity : Activity() {
     private fun collectPage() {
         val w = if (browserShown) browser else ui
         val kw = engine.settings().optString("kw", "")
-        engine.extractFrom(w, kw) { n ->
-            val msg = if (n > 0) "已采集 $n 个新岗位" else "本页没有解析到岗位，可滚动加载后再试"
-            main.post { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+        var attempt = 0
+        fun run() {
+            engine.extractFrom(w, kw) { n ->
+                if (n > 0) {
+                    main.post { Toast.makeText(this, "已采集 $n 个新岗位", Toast.LENGTH_SHORT).show() }
+                    return@extractFrom
+                }
+                attempt++
+                if (attempt <= 2) {
+                    main.postDelayed({ run() }, 2500)
+                } else {
+                    main.post { Toast.makeText(this, "本页没有解析到岗位：等页面加载完再点一次", Toast.LENGTH_SHORT).show() }
+                }
+            }
         }
+        run()
     }
 
     private fun openBrowser(url: String) {
