@@ -148,7 +148,7 @@ class Engine(private val ctx: Context) {
         )
 
         val DEFAULT_CHANNELS = listOf(
-            Channel("zhipin", "BOSS直聘", "https://m.zhipin.com/web/geek/job?query={kw}&city={zhipin}", true, "builtin", "白领,互联网,中高端,蓝领"),
+            Channel("zhipin", "BOSS直聘", "https://m.zhipin.com/job_detail/?query={kw}&city={zhipin}&source=10", true, "builtin", "白领,互联网,中高端,蓝领"),
             Channel("zhaopin", "智联招聘", "https://sou.zhaopin.com/?kw={kw}&jl={jl}", true, "builtin", "白领,国企,应届,医疗"),
             Channel("51job", "前程无忧", "https://we.51job.com/pc/search?keyword={kw}&jobArea={area}", true, "builtin", "白领,应届,互联网"),
             Channel("lagou", "拉勾", "https://www.lagou.com/wn/jobs?kd={kw}&city={lagou}", true, "builtin", "互联网"),
