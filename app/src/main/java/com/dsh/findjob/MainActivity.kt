@@ -81,6 +81,13 @@ class MainActivity : Activity() {
         bar.setPadding(dp(8), dp(6), dp(8), dp(6))
         bar.addView(barButton("← 返回") { hideBrowser() }, LinearLayout.LayoutParams(-2, -2))
         bar.addView(barButton("采集本页") { collectPage() }, LinearLayout.LayoutParams(-2, -2))
+        bar.addView(barButton("填搜索词") {
+            val kw = engine.settings().optString("kw", "")
+            if (kw.isBlank()) Toast.makeText(this, "先在「找活」填关键词", Toast.LENGTH_SHORT).show()
+            else engine.injectSearch(browser, kw) { r ->
+                main.post { Toast.makeText(this@MainActivity, if (r.contains("typed")) "已把「" + kw + "」填进站点搜索框" else "这个页面没找到搜索框，手动输入一下", Toast.LENGTH_SHORT).show() }
+            }
+        }, LinearLayout.LayoutParams(-2, -2))
         bar.addView(barButton("重载") { browser.reload() }, LinearLayout.LayoutParams(-2, -2))
         val barLp = FrameLayout.LayoutParams(-1, -2)
         barLp.gravity = Gravity.TOP

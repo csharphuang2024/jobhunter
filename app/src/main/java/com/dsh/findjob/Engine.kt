@@ -304,6 +304,33 @@ class Engine(private val ctx: Context) {
         return w
     }
 
+    /** 在页面里自动把关键词填进搜索框并提交（BOSS 等站点必须搜索后才出结果） */
+    private fun injectSearchJs(keyword: String): String {
+        val kw = JSONObject.quote(keyword)
+        return "(function(kw){" +
+            "function q(s){return document.querySelector(s)}" +
+            "var inp=q('input[type=search]')||q('input[placeholder*=\\\"搜索\\\"]')||q('input[placeholder*=\\\"职位\\\"]')||q('input[placeholder*=\\\"岗位\\\"]')||q('.search-input input')||q('[class*=\\\"search\\\"] input')||q('input[type=text]');" +
+            "if(!inp) return 'no-input';" +
+            "inp.focus();" +
+            "try{var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(inp,kw)}catch(e){inp.value=kw}" +
+            "inp.dispatchEvent(new Event('input',{bubbles:true}));" +
+            "inp.dispatchEvent(new Event('change',{bubbles:true}));" +
+            "var form=inp.closest('form');" +
+            "if(form){try{form.requestSubmit?form.requestSubmit():form.submit()}catch(e){}}" +
+            "var btn=q('[class*=\\\"search-btn\\\"],[class*=\\\"searchBtn\\\"],button[type=submit],[class*=\\\"search\\\"] button,[class*=\\\"submit\\\"]');" +
+            "if(btn){try{btn.click()}catch(e){}}" +
+            "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));" +
+            "inp.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));" +
+            "return 'typed:'+(inp.value||'')" +
+            "})(" + kw + ")";
+    }
+
+    fun injectSearch(w: WebView, keyword: String, cb: (String) -> Unit) {
+        main.post {
+            try { w.evaluateJavascript(injectSearchJs(keyword)) { r -> cb(r ?: "") } } catch (e: Exception) { cb("err") }
+        }
+    }
+
     private val SCROLL_JS =
         "(function(){var n=0,t=setInterval(function(){window.scrollBy(0,800);n++;if(n>5){clearInterval(t);}},120)})()"
 
@@ -313,11 +340,13 @@ class Engine(private val ctx: Context) {
         "var s=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|面议)/.test(t)?1:0;" +
         "return (a>=3||s?10000:0)+Math.min(t.length,9999)})()"
 
-    fun crawl(url: String, timeoutMs: Long = 30000, cb: (String) -> Unit) {
+    fun crawl(url: String, autoSearch: Boolean = false, keyword: String = "", timeoutMs: Long = 30000, cb: (String) -> Unit) {
         main.post {
             pendingCb = cb
             doneFlag = false
             retried = false
+            autoSearchFlag = autoSearch
+            autoSearchKw = keyword
             try {
                 val w = ensureWeb()
                 val guard = Runnable { failCrawl() }
@@ -363,8 +392,23 @@ class Engine(private val ctx: Context) {
         }
     }
 
+    private var autoSearchFlag = false
+    private var autoSearchKw = ""
+
     private fun scrollThenExtract(w: WebView) {
         if (doneFlag) return
+        if (autoSearchFlag && autoSearchKw.isNotBlank()) {
+            autoSearchFlag = false
+            try {
+                w.evaluateJavascript(injectSearchJs(autoSearchKw), null)
+            } catch (e: Exception) {}
+            main.postDelayed({
+                if (doneFlag) return@postDelayed
+                try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
+                main.postDelayed({ extractNow(w) }, 1400)
+            }, 2400)
+            return
+        }
         try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
         main.postDelayed({ extractNow(w) }, 1200)
     }
@@ -667,7 +711,7 @@ class Engine(private val ctx: Context) {
                 val tag = if (supplemented && city.name == "全国") "全国" else city.name
                 event?.invoke("progress", JSONObject().put("i", i + 1).put("n", tasks.size).put("name", ch.name + " · " + tag).toString())
                 val url = buildUrl(ch, keyword, city)
-                crawl(url) { raw ->
+                crawl(url, autoSearch = ch.kind == "builtin", keyword = keyword) { raw ->
                     if (myToken != searchToken) return@crawl
                     val obj = parse(raw)
                     val dom = obj.optJSONArray("items") ?: JSONArray()
