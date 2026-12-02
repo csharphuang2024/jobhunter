@@ -833,10 +833,17 @@ class Engine(private val ctx: Context) {
         }
     }
 
+    fun normalizeQuery(s: String): String = norm(s)
+
     fun sourcesJson(keyword: String = "", all: Boolean = true): JSONObject =
         store.sources(norm(keyword), all)
 
     /** 当前搜索 / 历史 的数量 */
+    fun listJson(status: Int, kw: String, sort: String, source: String, queryKw: String, all: Boolean): String =
+        store.query(status, kw, sort, source, norm(queryKw), all).toString()
+
+    fun analysisJson(): JSONObject = store.analysis()
+
     fun counts(keyword: String): JSONObject = JSONObject()
         .put("current", store.countQuery(norm(keyword)))
         .put("all", store.countAll())

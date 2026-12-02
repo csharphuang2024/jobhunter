@@ -260,12 +260,14 @@ class MainActivity : Activity() {
                     ok()
                 }
 
-                "list" -> engine.store.query(
+                "list" -> engine.listJson(
                     a.optInt("status", -1), a.optString("kw"), a.optString("sort", "score"),
                     a.optString("source", ""), a.optString("queryKw", ""), a.optBoolean("all", true)
-                ).toString()
+                )
 
                 "counts" -> engine.counts(a.optString("queryKw", "")).toString()
+
+                "analysis" -> engine.analysisJson().toString()
 
                 "sources" -> engine.sourcesJson(a.optString("queryKw", ""), a.optBoolean("all", true)).toString()
 

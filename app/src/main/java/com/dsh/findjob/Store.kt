@@ -131,6 +131,105 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         return out
     }
 
+    /** 岗位数据分析：分类热度、平台分布、城市、薪资、近 7 天采集趋势 */
+    fun analysis(): JSONObject {
+        val cats = HashMap<String, Int>()
+        val catSalary = HashMap<String, Double>()
+        val catSalaryN = HashMap<String, Int>()
+        val srcCount = HashMap<String, Int>()
+        val cityCount = HashMap<String, Int>()
+        val dayCount = LinkedHashMap<String, Int>()
+        val dayFmt = java.text.SimpleDateFormat("MM-dd", java.util.Locale.CHINA)
+        var total = 0
+
+        val rules = listOf(
+            "移动端" to Regex("(android|安卓|ios|flutter|鸿蒙|harmony|移动端|客户端|app开发)", RegexOption.IGNORE_CASE),
+            "前端" to Regex("(前端|web前端|vue|react|h5|小程序)", RegexOption.IGNORE_CASE),
+            "后端/服务端" to Regex("(后端|服务端|java|golang|php|python|node|c\+\+|c#|\.net)", RegexOption.IGNORE_CASE),
+            "算法/AI" to Regex("(算法|机器学习|深度学习|大模型|ai|人工智能|推荐系统|nlp|cv|图像|语音)", RegexOption.IGNORE_CASE),
+            "测试" to Regex("(测试|qa|自动化测试|性能测试)", RegexOption.IGNORE_CASE),
+            "运维/网络" to Regex("(运维|sre|网络工程|系统管理|dba|网络安全|安全工程)", RegexOption.IGNORE_CASE),
+            "产品/项目管理" to Regex("(产品经理|产品专员|项目管理|项目经理|pm)", RegexOption.IGNORE_CASE),
+            "设计/交互" to Regex("(ui|ue|ux|视觉设计|交互设计|平面设计|美术|设计师)", RegexOption.IGNORE_CASE),
+            "运营/内容" to Regex("(运营|新媒体|内容|短视频|直播|编辑|文案|社区)", RegexOption.IGNORE_CASE),
+            "销售/市场" to Regex("(销售|市场|商务|渠道|客户经理|业务员|招商)", RegexOption.IGNORE_CASE),
+            "客服" to Regex("(客服|售后|客户服务|话务)", RegexOption.IGNORE_CASE),
+            "财务/会计" to Regex("(财务|会计|出纳|审计|税务|财务分析)", RegexOption.IGNORE_CASE),
+            "人力/行政" to Regex("(人事|人力|招聘|薪酬|行政|前台|文员)", RegexOption.IGNORE_CASE),
+            "法务/合规" to Regex("(法务|合规|知识产权|律师)", RegexOption.IGNORE_CASE),
+            "采购/供应链" to Regex("(采购|供应链|物流|仓储|关务)", RegexOption.IGNORE_CASE),
+            "医疗/护理" to Regex("(护士|医生|医师|药师|检验|影像|临床|护理|康复)", RegexOption.IGNORE_CASE),
+            "教育/培训" to Regex("(教师|老师|幼师|培训|讲师|教研|助教|教练)", RegexOption.IGNORE_CASE),
+            "餐饮/酒店" to Regex("(厨师|后厨|服务员|前厅|客房|餐饮|咖啡|烘焙|酒店)", RegexOption.IGNORE_CASE),
+            "蓝领/技工" to Regex("(普工|操作工|装配|焊工|电工|木工|叉车|质检员|维修|钣金|喷涂)", RegexOption.IGNORE_CASE),
+            "司机/配送" to Regex("(司机|驾驶员|骑手|配送|快递|分拣)", RegexOption.IGNORE_CASE),
+            "建筑/工程" to Regex("(施工|土建|监理|预算员|建筑师|结构工程|暖通|机电)", RegexOption.IGNORE_CASE),
+            "安保/保洁" to Regex("(保安|安保|保洁|清洁|秩序维护)", RegexOption.IGNORE_CASE)
+        )
+
+        val all = query(-1, "", "time", "", "", true, 3000)
+        for (i in 0 until all.length()) {
+            val o = all.optJSONObject(i) ?: continue
+            total++
+            val title = o.optString("title")
+            val sn = o.optString("snippet")
+            val text = title + " " + sn
+            srcCount[o.optString("source")] = (srcCount[o.optString("source")] ?: 0) + 1
+            val city = o.optString("city").trim()
+            if (city.isNotEmpty()) cityCount[city] = (cityCount[city] ?: 0) + 1
+            val day = dayFmt.format(java.util.Date(o.optLong("first", System.currentTimeMillis())))
+            dayCount[day] = (dayCount[day] ?: 0) + 1
+            var hit = "其他"
+            for ((name, re) in rules) { if (re.containsMatchIn(text)) { hit = name; break } }
+            cats[hit] = (cats[hit] ?: 0) + 1
+            val k = salaryK(o.optString("salary"))
+            if (k > 0) {
+                catSalary[hit] = (catSalary[hit] ?: 0.0) + k
+                catSalaryN[hit] = (catSalaryN[hit] ?: 0) + 1
+            }
+        }
+        val out = JSONObject()
+        out.put("total", total)
+        val srcArr = JSONArray()
+        srcCount.entries.sortedByDescending { it.value }.take(6).forEach {
+            srcArr.put(JSONObject().put("name", it.key).put("n", it.value))
+        }
+        out.put("sources", srcArr)
+        val cityArr = JSONArray()
+        cityCount.entries.sortedByDescending { it.value }.take(5).forEach {
+            cityArr.put(JSONObject().put("name", it.key).put("n", it.value))
+        }
+        out.put("cities", cityArr)
+        val catArr = JSONArray()
+        cats.entries.sortedByDescending { it.value }.take(10).forEach {
+            val n = catSalaryN[it.key] ?: 0
+            val avg = if (n > 0) (catSalary[it.key] ?: 0.0) / n else 0.0
+            catArr.put(JSONObject().put("name", it.key).put("n", it.value)
+                .put("avgK", Math.round(avg * 10) / 10.0))
+        }
+        out.put("cats", catArr)
+        val dayArr = JSONArray()
+        val fmt = java.text.SimpleDateFormat("MM-dd", java.util.Locale.CHINA)
+        for (d in 6 downTo 0) {
+            val c = java.util.Calendar.getInstance()
+            c.add(java.util.Calendar.DAY_OF_YEAR, -d)
+            val key = fmt.format(c.time)
+            dayArr.put(JSONObject().put("d", key).put("n", dayCount[key] ?: 0))
+        }
+        out.put("days", dayArr)
+        return out
+    }
+
+    private fun salaryK(s: String): Double {
+        val m = Regex("(\\d+(?:\\.\\d+)?)\\s*[-~—至]\\s*(\\d+(?:\\.\\d+)?)\\s*[kK千]").find(s)
+        if (m != null) return (m.groupValues[1].toDoubleOrNull() ?: 0.0) + (m.groupValues[2].toDoubleOrNull() ?: 0.0) / 2.0
+        val one = Regex("(\\d+(?:\\.\\d+)?)\\s*[kK]").find(s)
+        if (one != null) return one.groupValues[1].toDoubleOrNull() ?: 0.0
+        val wan = Regex("(\\d+(?:\\.\\d+)?)\\s*万").find(s)
+        if (wan != null) return (wan.groupValues[1].toDoubleOrNull() ?: 0.0) * 10
+        return 0.0
+    }
+
     fun clear() {
         writableDatabase.execSQL("DELETE FROM jobs")
     }

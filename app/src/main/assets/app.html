@@ -114,6 +114,34 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
     <div id="poolList"></div>
   </section>
 
+  <section class="page" id="p-analysis">
+    <div class="card">
+      <div class="row"><b style="font-size:15px">岗位热度分析</b><span style="flex:1"></span>
+        <button class="sm ghost" id="anReload">刷新</button></div>
+      <div class="hint" id="anMeta">按你采集到的岗位实时统计</div>
+    </div>
+    <div class="card">
+      <h3>TOP5 热门岗位类别</h3>
+      <div id="anTop"></div>
+    </div>
+    <div class="card">
+      <h3>平台分布</h3>
+      <div id="anSrc"></div>
+    </div>
+    <div class="card">
+      <h3>城市 TOP5</h3>
+      <div id="anCity"></div>
+    </div>
+    <div class="card">
+      <h3>近 7 天采集趋势</h3>
+      <div id="anDays" style="display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:6px"></div>
+    </div>
+    <div class="card">
+      <h3>类别平均薪资（K/月）</h3>
+      <div id="anSalary"></div>
+    </div>
+  </section>
+
   <section class="page" id="p-channels">
     <div class="card">
       <h3>内置渠道</h3>
@@ -173,6 +201,7 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
 <nav>
   <a data-p="p-search" class="on"><b>◎</b>找活</a>
   <a data-p="p-pool"><b>▤</b>岗位池</a>
+  <a data-p="p-analysis"><b>◔</b>分析</a>
   <a data-p="p-channels"><b>⌘</b>渠道</a>
   <a data-p="p-me"><b>☺</b>我的</a>
 </nav>
@@ -198,7 +227,7 @@ function showErr(t){
 }
 window.onerror = function(mm, src, l, c){ dlog("JSERR " + mm + " @" + l + ":" + c); showErr(mm); return false; };
 dlog("start JH=" + (typeof window.JH) + " proto=" + (window.JH ? typeof window.JH.api : "n/a"));
-var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:"", poolSource:"", poolScope:"current", poolQuery:""};
+var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:"", poolSource:"", poolScope:"current", poolQuery:"", manualIds:[]};
 var LOGIN_URLS = {
   zhipin: "https://www.zhipin.com/web/user/?ka=header-login",
   zhaopin: "https://passport.zhaopin.com/login",
@@ -315,6 +344,17 @@ function pickCity(c){
   J("saveSettings", {kw:$("#kw").value.trim(), city:c, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh, jobType:S.jobType});
   if (lastSummary) toast("已切换到 " + c + "，重新搜索即可");
 }
+function renderPlanHint(){
+  var el = $("#planHint"); if (!el) return;
+  el.style.display = "block";
+  if (S.manualIds.length) {
+    var names = S.channels.filter(function(c){ return S.manualIds.indexOf(c.id)>=0 }).map(function(c){return c.name});
+    el.textContent = "手动选择 " + names.length + " 个平台：" + names.join("、");
+  } else {
+    var pl = J("plan", {kw:$("#kw").value.trim()||"岗位", type:S.jobType});
+    if (pl && pl.reason) el.textContent = pl.reason;
+  }
+}
 function renderTypeChips(){
   var box = $("#typeChips"); box.innerHTML="";
   TYPES.forEach(function(t){
@@ -325,22 +365,24 @@ function renderTypeChips(){
       S.jobType = b.dataset.type;
       renderTypeChips();
       J("saveSettings", {kw:$("#kw").value.trim(), city:$("#city").value, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh, jobType:S.jobType});
-      var pl = J("plan", {kw:$("#kw").value.trim()||"岗位", type:S.jobType});
-      if (pl.reason) { var el=$("#planHint"); el.style.display="block"; el.textContent = pl.reason; }
+      renderPlanHint();
     };
   });
 }
 function renderChips(){
   var box = $("#srcChips"); box.innerHTML="";
+  // 自动模式提示条
+  box.insertAdjacentHTML("beforeend", '<button class="chip '+(S.manualIds.length?"":"on")+'" data-auto="1">自动选平台</button>');
   S.channels.filter(function(c){return c.kind==="builtin"}).forEach(function(c){
-    var on = S.ids.indexOf(c.id)>=0;
+    var on = S.manualIds.indexOf(c.id)>=0;
     box.insertAdjacentHTML("beforeend", '<button class="chip '+(on?"on":"")+'" data-id="'+Q(c.id)+'">'+Q(c.name)+'</button>');
   });
   box.querySelectorAll(".chip").forEach(function(b){
     b.onclick = function(){
-      var id=b.dataset.id, i=S.ids.indexOf(id);
-      if(i>=0) S.ids.splice(i,1); else S.ids.push(id);
-      renderChips();
+      if (b.dataset.auto) { S.manualIds = []; renderChips(); renderPlanHint(); return; }
+      var id=b.dataset.id, i=S.manualIds.indexOf(id);
+      if(i>=0) S.manualIds.splice(i,1); else S.manualIds.push(id);
+      renderChips(); renderPlanHint();
     };
   });
 }
@@ -499,6 +541,61 @@ function dedupeByUrl(arr){
   }
   return out;
 }
+function barRow(label, n, max, extra){
+  var pct = max > 0 ? Math.round(n / max * 100) : 0;
+  return '<div style="margin-bottom:9px">' +
+    '<div class="row" style="font-size:13px;margin-bottom:3px"><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+Q(label)+'</span>' +
+    '<b style="font-size:12.5px">'+n+(extra?' · '+extra:'')+'</b></div>' +
+    '<div style="height:8px;background:#eef1f5;border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:'+pct+'%;background:linear-gradient(90deg,#1a73e8,#5aa2ff)"></i></div>' +
+    '</div>';
+}
+function renderAnalysis(){
+  var d = J("analysis") || {};
+  var total = d.total || 0;
+  $("#anMeta").textContent = total
+    ? "已采集 " + total + " 条岗位，实时统计（每次进入本页重新计算）"
+    : "还没有岗位数据：先去「找活」搜几个关键词，这里就会出统计";
+  var cats = d.cats || [];
+  var maxC = cats.length ? cats[0].n : 0;
+  var top = cats.slice(0,5).map(function(c,i){
+    return barRow((i+1)+". "+c.name, c.n, maxC);
+  }).join("");
+  $("#anTop").innerHTML = top || '<div class="hint">暂无数据</div>';
+
+  var src = d.sources || [];
+  var maxS = src.length ? src[0].n : 0;
+  $("#anSrc").innerHTML = src.length ? src.map(function(s){
+    var pct = maxS ? Math.round(s.n / maxS * 100) : 0;
+    return '<div class="row" style="font-size:13px;margin-bottom:8px"><span class="grow">'+Q(s.name)+'</span>' +
+      '<span style="width:110px;height:8px;background:#eef1f5;border-radius:5px;overflow:hidden;display:inline-block;margin-right:8px">' +
+      '<i style="display:block;height:100%;width:'+pct+'%;background:#0f9d58"></i></span><b>'+s.n+'</b></div>';
+  }).join("") : '<div class="hint">暂无数据</div>';
+
+  var city = d.cities || [];
+  var maxCity = city.length ? city[0].n : 0;
+  $("#anCity").innerHTML = city.length ? city.map(function(c){
+    return barRow(c.name, c.n, maxCity);
+  }).join("") : '<div class="hint">暂无数据</div>';
+
+  var days = d.days || [];
+  var maxD = 1; days.forEach(function(x){ if (x.n > maxD) maxD = x.n });
+  $("#anDays").innerHTML = days.map(function(x){
+    var hgt = Math.max(4, Math.round(x.n / maxD * 100));
+    return '<div style="flex:1;text-align:center">' +
+      '<div style="height:'+hgt+'px;background:linear-gradient(180deg,#4f9bff,#1a73e8);border-radius:4px 4px 0 0"></div>' +
+      '<div style="font-size:10.5px;color:#7c848f;margin-top:4px">'+Q(x.d)+'</div>' +
+      '<div style="font-size:10.5px;color:#3b434e">'+x.n+'</div></div>';
+  }).join("");
+
+  var withSal = cats.filter(function(c){ return c.avgK > 0 }).slice(0,6);
+  var maxK = 0; withSal.forEach(function(c){ if (c.avgK > maxK) maxK = c.avgK });
+  $("#anSalary").innerHTML = withSal.length ? withSal.map(function(c){
+    var pct = maxK ? Math.round(c.avgK / maxK * 100) : 0;
+    return '<div style="margin-bottom:9px"><div class="row" style="font-size:13px;margin-bottom:3px">' +
+      '<span class="grow">'+Q(c.name)+'</span><b>'+c.avgK+'K</b></div>' +
+      '<div style="height:8px;background:#eef1f5;border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:'+pct+'%;background:linear-gradient(90deg,#e8710a,#f7b267)"></i></div></div>';
+  }).join("") : '<div class="hint">岗位里暂时没有可解析的薪资</div>';
+}
 function renderChannels(){
   var box = $("#chList"); box.innerHTML="";
   S.channels.forEach(function(c){
@@ -588,6 +685,7 @@ function init(){
       document.querySelectorAll(".page").forEach(function(p){p.classList.remove("on")});
       $(a.dataset.p).classList.add("on");
       if (a.dataset.p==="p-pool") { if (!S.poolQuery) S.poolScope = "all"; refreshPool(); }
+      if (a.dataset.p==="p-analysis") renderAnalysis();
     };
   });
   on("go", "onclick", function(){
@@ -597,9 +695,17 @@ function init(){
     J("saveSettings", {kw:S.kw, city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh, jobType:S.jobType});
     setProgress(0,1,"准备中");
     chStats = {};
-    var pl = J("plan", {kw:S.kw, type:S.jobType});
-    var ids = (pl && pl.ids && pl.ids.length) ? pl.ids : S.ids;
-    if (pl && pl.reason) { var ph=$("#planHint"); ph.style.display="block"; ph.textContent = pl.reason; }
+    var ids;
+    if (S.manualIds.length) {
+      ids = S.manualIds.slice();
+      var ph0 = $("#planHint"); ph0.style.display="block";
+      ph0.textContent = "按你的选择搜索 " + ids.length + " 个平台";
+    } else {
+      var pl = J("plan", {kw:S.kw, type:S.jobType});
+      ids = (pl && pl.ids && pl.ids.length) ? pl.ids : S.ids;
+      if (pl && pl.reason) { var ph=$("#planHint"); ph.style.display="block"; ph.textContent = pl.reason; }
+    }
+    var goBtn = $("#go"); goBtn.disabled = false;
     J("search", {kw:S.kw, city:S.city, ids:ids});
   });
   $("#poolSeg").querySelectorAll("button").forEach(function(b){
@@ -663,7 +769,8 @@ function init(){
     $("#poolScopeSeg").querySelectorAll("button").forEach(function(b){
       b.onclick = function(){ S.poolScope = b.dataset.scope; refreshPool(); };
     });
-    $("#citySearch").oninput = function(){ renderCityGrid(this.value); };
+    $("#anReload").onclick = function(){ renderAnalysis(); toast("已重新计算"); };
+  $("#citySearch").oninput = function(){ renderCityGrid(this.value); };
     $("#citySearch").onkeydown = function(e){ if (e.key === "Enter") { var f = document.querySelector("#cityGrid .chip"); if (f) pickCity(f.dataset.c); } };
     $("#cityClose").onclick = function(){ $("#cityModal").style.display = "none"; };
     $("#cityModal").onclick = function(e){ if (e.target === this) this.style.display = "none"; };
