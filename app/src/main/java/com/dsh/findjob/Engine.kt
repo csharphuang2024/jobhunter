@@ -736,7 +736,7 @@ class Engine(private val ctx: Context) {
     /** 清理岗位池里跟当前关键词无关的旧条目 */
     fun purge(keyword: String): Int {
         if (keyword.isBlank()) return 0
-        val all = store.query(-1, "", "score", 5000)
+        val all = store.query(-1, "", "score", "", 5000)
         var removed = 0
         for (i in 0 until all.length()) {
             val o = all.optJSONObject(i) ?: continue
