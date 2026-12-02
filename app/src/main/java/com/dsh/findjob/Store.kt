@@ -7,36 +7,49 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", null, 1) {
+class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE jobs(id TEXT PRIMARY KEY, title TEXT, company TEXT, salary TEXT, city TEXT, " +
                 "exp TEXT, edu TEXT, source TEXT, url TEXT, snippet TEXT, score INTEGER, status INTEGER, " +
-                "first_seen INTEGER, last_seen INTEGER, note TEXT)"
+                "first_seen INTEGER, last_seen INTEGER, note TEXT, query TEXT DEFAULT '')"
         )
         db.execSQL("CREATE INDEX idx_jobs_status ON jobs(status)")
         db.execSQL("CREATE INDEX idx_jobs_source ON jobs(source)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            try { db.execSQL("ALTER TABLE jobs ADD COLUMN query TEXT DEFAULT ''") } catch (e: Exception) {}
+            // 按岗位链接去重（保留最新一条）
+            try {
+                db.execSQL(
+                    "DELETE FROM jobs WHERE rowid NOT IN (SELECT MAX(rowid) FROM jobs GROUP BY " +
+                        "CASE WHEN url IS NOT NULL AND url<>'' THEN url ELSE id END)"
+                )
+            } catch (e: Exception) {}
+        }
+    }
 
     /** status: 0 新/未处理, 1 收藏, 2 已投, 3 忽略. returns true when this job is new to the pool. */
     fun upsert(
         id: String, title: String, company: String, salary: String, city: String, exp: String,
-        edu: String, source: String, url: String, snippet: String, score: Int, now: Long
+        edu: String, source: String, url: String, snippet: String, score: Int, now: Long, query: String = ""
     ): Boolean {
         val db = writableDatabase
         var isNew = true
         var status = 0
         var note = ""
         var firstSeen = now
-        db.rawQuery("SELECT first_seen,status,note FROM jobs WHERE id=?", arrayOf(id)).use { c ->
+        var oldQuery = ""
+        db.rawQuery("SELECT first_seen,status,note,query FROM jobs WHERE id=?", arrayOf(id)).use { c ->
             if (c.moveToFirst()) {
                 isNew = false
                 firstSeen = c.getLong(0)
                 status = c.getInt(1)
                 note = c.getString(2) ?: ""
+                oldQuery = try { c.getString(3) ?: "" } catch (e: Exception) { "" }
             }
         }
         val v = ContentValues().apply {
@@ -44,16 +57,18 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
             put("city", city); put("exp", exp); put("edu", edu); put("source", source)
             put("url", url); put("snippet", snippet); put("score", score)
             put("status", status); put("first_seen", firstSeen); put("last_seen", now); put("note", note)
+            put("query", if (query.isNotBlank()) query else oldQuery)
         }
         db.insertWithOnConflict("jobs", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         return isNew
     }
 
-    fun query(status: Int, keyword: String, sort: String, source: String = "", limit: Int = 400): JSONArray {
+    fun query(status: Int, keyword: String, sort: String, source: String = "", queryKw: String = "", all: Boolean = true, limit: Int = 600): JSONArray {
         val sb = StringBuilder("SELECT * FROM jobs WHERE 1=1")
         val args = ArrayList<String>()
         if (status >= 0) { sb.append(" AND status=?"); args.add(status.toString()) }
         if (source.isNotBlank()) { sb.append(" AND source=?"); args.add(source) }
+        if (!all) { sb.append(" AND query=?"); args.add(queryKw) }
         if (keyword.isNotBlank()) {
             sb.append(" AND (title LIKE ? OR company LIKE ? OR snippet LIKE ?)")
             val q = "%$keyword%"
@@ -74,6 +89,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
                     put("edu", c.getString(6)); put("source", c.getString(7)); put("url", c.getString(8))
                     put("snippet", c.getString(9)); put("score", c.getInt(10)); put("status", c.getInt(11))
                     put("first", c.getLong(12)); put("last", c.getLong(13)); put("note", c.getString(14) ?: "")
+                    put("q", try { c.getString(15) ?: "" } catch (e: Exception) { "" })
                 })
             }
         }
@@ -83,6 +99,11 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
     fun countAll(): Int = rawQuery("SELECT COUNT(*) FROM jobs") { it.getInt(0) }
 
     fun countNew(): Int = rawQuery("SELECT COUNT(*) FROM jobs WHERE status=0") { it.getInt(0) }
+
+    fun countQuery(kw: String): Int =
+        rawQuery("SELECT COUNT(*) FROM jobs WHERE query=?", arrayOf(kw)) { it.getInt(0) }
+
+    fun countAllJobs(): Int = countAll()
 
     fun countByStatus(status: Int): Int =
         rawQuery("SELECT COUNT(*) FROM jobs WHERE status=$status") { it.getInt(0) }
@@ -111,7 +132,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         writableDatabase.execSQL("DELETE FROM jobs")
     }
 
-    private fun rawQuery(sql: String, f: (android.database.Cursor) -> Int): Int {
-        readableDatabase.rawQuery(sql, null).use { c -> return if (c.moveToFirst()) f(c) else 0 }
+    private fun rawQuery(sql: String, args: Array<String>? = null, f: (android.database.Cursor) -> Int): Int {
+        readableDatabase.rawQuery(sql, args).use { c -> return if (c.moveToFirst()) f(c) else 0 }
     }
 }

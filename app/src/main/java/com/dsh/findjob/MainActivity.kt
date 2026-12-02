@@ -251,8 +251,10 @@ class MainActivity : Activity() {
 
                 "list" -> engine.store.query(
                     a.optInt("status", -1), a.optString("kw"), a.optString("sort", "score"),
-                    a.optString("source", "")
+                    a.optString("source", ""), a.optString("queryKw", ""), a.optBoolean("all", true)
                 ).toString()
+
+                "counts" -> engine.counts(a.optString("queryKw", "")).toString()
 
                 "sources" -> engine.sourcesJson().toString()
 

@@ -103,6 +103,9 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
       <button data-s="-1">全部</button><button data-s="0">新</button><button data-s="1">收藏</button>
       <button data-s="2">已投</button><button data-s="3">忽略</button>
     </div>
+    <div class="seg" id="poolScopeSeg" style="margin-bottom:8px">
+      <button data-scope="current" class="on">当前搜索</button><button data-scope="all">历史（全部）</button>
+    </div>
     <div class="chips" id="poolSrcChips" style="margin:0 0 8px"></div>
     <div class="row" style="margin-bottom:10px;gap:8px">
       <input id="poolKw" placeholder="在岗位池里搜索" style="flex:1">
@@ -195,7 +198,7 @@ function showErr(t){
 }
 window.onerror = function(mm, src, l, c){ dlog("JSERR " + mm + " @" + l + ":" + c); showErr(mm); return false; };
 dlog("start JH=" + (typeof window.JH) + " proto=" + (window.JH ? typeof window.JH.api : "n/a"));
-var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:"", poolSource:""};
+var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:"", poolSource:"", poolScope:"current", poolQuery:""};
 var LOGIN_URLS = {
   zhipin: "https://www.zhipin.com/web/user/?ka=header-login",
   zhaopin: "https://passport.zhaopin.com/login",
@@ -423,6 +426,8 @@ function onDone(d){
   box.querySelectorAll("button[data-login]").forEach(function(b){
     b.onclick = function(){ var u = loginUrls[b.dataset.login] || chUrls[b.dataset.login]; if (u) J("open",{url:u}); };
   });
+  S.poolQuery = S.kw || "";
+  S.poolScope = "current";
   refreshPool();
   var b = J("boot");
   updateBadge(b.countAll||0, b.countNew||0);
@@ -447,13 +452,42 @@ function renderPoolSources(){
 }
 function refreshPool(){
   renderPoolSources();
-  var q = {status:S.status, kw:$("#poolKw").value||"", sort:$("#poolSort").value||"score", source:S.poolSource};
+  var scopeAll = (S.poolScope === "all");
+  var q = {status:S.status, kw:$("#poolKw").value||"", sort:$("#poolSort").value||"score",
+           source:S.poolSource, all: scopeAll, queryKw: S.poolQuery || ""};
   var arr = J("list", q);
   curJobs = Array.isArray(arr) ? arr : [];
+  curJobs = dedupeByUrl(curJobs);
   var box = $("#poolList");
-  if (!curJobs.length) { box.innerHTML = '<div class="empty">岗位池为空。先到「找活」搜索，或在渠道页打开站点后「采集本页」。</div>'; return; }
+  var cnt = J("counts", {queryKw: S.poolQuery || ""}) || {};
+  var seg = $("#poolScopeSeg");
+  if (seg) {
+    seg.querySelectorAll("button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.scope === S.poolScope);
+      if (b.dataset.scope === "current") b.textContent = "当前搜索 " + (cnt.current||0);
+      else b.textContent = "历史（全部） " + (cnt.all||0);
+    });
+  }
+  if (!curJobs.length) {
+    box.innerHTML = '<div class="empty">' + (scopeAll
+      ? "历史里还没有岗位。搜索或「采集本页」后会自动存档，可在这里直接翻。"
+      : "当前关键词下还没有岗位。换个关键词搜索，或点上面「历史（全部）」看以前采到的。") + '</div>';
+    return;
+  }
   box.innerHTML = curJobs.map(function(j){ return jobCard(j, true) }).join("");
   bindJobs(box, true);
+}
+
+// 同一个岗位链接只保留一条（后端已按链接入库，这里再兜一层，防止旧数据重复）
+function dedupeByUrl(arr){
+  var seen = {}, out = [];
+  for (var i = 0; i < arr.length; i++) {
+    var j = arr[i];
+    var k = (j.url || "").split("?")[0] || (j.title + "|" + j.company);
+    if (seen[k]) continue;
+    seen[k] = 1; out.push(j);
+  }
+  return out;
 }
 function renderChannels(){
   var box = $("#chList"); box.innerHTML="";
@@ -543,7 +577,7 @@ function init(){
       a.classList.add("on");
       document.querySelectorAll(".page").forEach(function(p){p.classList.remove("on")});
       $(a.dataset.p).classList.add("on");
-      if (a.dataset.p==="p-pool") refreshPool();
+      if (a.dataset.p==="p-pool") { if (!S.poolQuery) S.poolScope = "all"; refreshPool(); }
     };
   });
   on("go", "onclick", function(){
@@ -616,6 +650,9 @@ function init(){
       else if (type==="collect") onCollect(d);
     else if (type==="supplement") { toast("本地只拿到 "+ (d.got||0) +" 条，正在自动补充全国岗位…"); }
     };
+    $("#poolScopeSeg").querySelectorAll("button").forEach(function(b){
+      b.onclick = function(){ S.poolScope = b.dataset.scope; refreshPool(); };
+    });
     $("#citySearch").oninput = function(){ renderCityGrid(this.value); };
     $("#citySearch").onkeydown = function(e){ if (e.key === "Enter") { var f = document.querySelector("#cityGrid .chip"); if (f) pickCity(f.dataset.c); } };
     $("#cityClose").onclick = function(){ $("#cityModal").style.display = "none"; };

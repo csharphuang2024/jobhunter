@@ -776,6 +776,17 @@ class Engine(private val ctx: Context) {
         return 0.0
     }
 
+    /** 岗位链接归一化：同一条链接不同参数视为同一个岗位 */
+    private fun urlKey(url: String): String {
+        if (url.isBlank()) return ""
+        return try {
+            val u = android.net.Uri.parse(url)
+            val host = (u.host ?: "").lowercase(Locale.getDefault()).replace("www.", "")
+            val path = (u.path ?: "").trimEnd('/')
+            if (host.isEmpty()) "" else "$host$path"
+        } catch (e: Exception) { "" }
+    }
+
     private fun sha1(s: String): String {
         val d = MessageDigest.getInstance("SHA-1").digest(s.toByteArray())
         val sb = StringBuilder()
@@ -788,9 +799,11 @@ class Engine(private val ctx: Context) {
                            edu: String, source: String, url: String, snippet: String, keyword: String): Int {
         if (title.isBlank() || BAD_TITLE_RE.containsMatchIn(title)) return 0
         if (!isRelevant(title, company, snippet, keyword)) return 0
-        val id = sha1(source + "|" + title + "|" + company + "|" + salary)
+        val key = urlKey(url)
+        val id = if (key.isNotEmpty()) sha1("u|" + key) else sha1("t|" + title + "|" + company + "|" + salary)
         val score = scoreOf(title, company, snippet, salary, keyword, city)
-        val fresh = store.upsert(id, title, company, salary, city, exp, edu, source, url, snippet, score, System.currentTimeMillis())
+        val fresh = store.upsert(id, title, company, salary, city, exp, edu, source, url, snippet, score,
+            System.currentTimeMillis(), norm(keyword))
         return if (fresh) 1 else 2
     }
 
@@ -821,6 +834,11 @@ class Engine(private val ctx: Context) {
     }
 
     fun sourcesJson(): JSONObject = store.sources()
+
+    /** 当前搜索 / 历史 的数量 */
+    fun counts(keyword: String): JSONObject = JSONObject()
+        .put("current", store.countQuery(norm(keyword)))
+        .put("all", store.countAll())
 
     // ---------------- search ----------------
     private fun commitItems(ch: Channel, items: List<JSONObject>, keyword: String): IntArray {
@@ -974,7 +992,7 @@ class Engine(private val ctx: Context) {
     /** 清理岗位池里跟当前关键词无关的旧条目 */
     fun purge(keyword: String): Int {
         if (keyword.isBlank()) return 0
-        val all = store.query(-1, "", "score", "", 5000)
+        val all = store.query(-1, "", "score", "", "", true, 5000)
         var removed = 0
         for (i in 0 until all.length()) {
             val o = all.optJSONObject(i) ?: continue
