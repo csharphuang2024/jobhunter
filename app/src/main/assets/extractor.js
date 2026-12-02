@@ -5,6 +5,7 @@
   var JOB_URL = /(job_detail|jobdetail|\/job\/|\/jobs\/|position|\/zhaopin|zhiwei|\/rc\/|\/zp\/|\/gongzuo\/|\.shtml|\/job\b)/i;
   var CITY = /(北京|上海|广州|深圳|杭州|成都|南京|武汉|西安|苏州|天津|重庆|长沙|郑州|合肥|厦门|青岛|大连|济南|福州|东莞|佛山|宁波|无锡|珠海|沈阳|哈尔滨|昆明|南昌|贵阳|南宁|石家庄|太原|兰州|乌鲁木齐|海口|长春|温州|泉州|常州|南通|徐州|烟台|嘉兴|绍兴|台州|金华|中山|惠州|汕头|香港)/;
   var EXPEDU = /(经验|应届|在校|实习生?|\d+\s*[-~]\s*\d+\s*年|\d+\s*年|本科|大专|硕士|博士|中专|高中|学历|不限)/;
+  var BTN_RE = /^(立即沟通|打招呼|投递|立即投递|申请|查看|详情|收藏|分享|聊一聊|发送|联系|去看看|继续沟通|电话沟通)$/;
   var ROLE_WORD = /(工程师|开发|程序员|技师|专员|助理|经理|主管|顾问|运营|设计|分析|会计|护士|司机|保安|店员|客服|销售|文员|老师|医师|药师|编辑|策划|实习生|架构师|技术员|操作工|普工)/;
 
   function txt(el) {
@@ -83,11 +84,14 @@
 
     var title = cfg ? pick(card, cfg.title || []) : '';
     if (!title) title = pick(card, ['[class*="job-name"]', '[class*="job-title"]', '[class*="jobname"]', 'h2', 'h3', 'strong', 'a']);
-    if (!title && linkEl) title = clean(oneLine(linkEl));
+    if (!title && linkEl) {
+      var lt = clean(oneLine(linkEl));
+      if (lt.length >= 3 && lt.length <= 40 && !BTN_RE.test(lt) && !SAL.test(lt)) title = lt;
+    }
     if (!title) {
       for (var i = 0; i < lines.length; i++) {
         var cand = clean(lines[i]);
-        if (cand.length >= 3 && cand.length <= 40 && !SAL.test(cand) && !CITY.test(cand)) { title = cand; break; }
+        if (cand.length >= 3 && cand.length <= 40 && !SAL.test(cand) && !CITY.test(cand) && !BTN_RE.test(cand) && !/^(经验|学历|薪资|规模|本科|大专|硕士)/.test(cand)) { title = cand; break; }
       }
     }
     title = clean(title).slice(0, 60);
