@@ -26,7 +26,7 @@
 
   var SITES = {
     'zhipin.com': {
-      card: '.job-card-wrapper, .job-card-box, .job-card, li[class*="job-card"], .job-list-box > li, [class*="job-card"]',
+      card: '.job-card-wrapper, .job-card-box, .job-card, li[class*="job-card"], .job-list-box > li, [class*="job-card"], .job-list li, .job-list-box li',
       title: ['.job-name', '.job-title', '.name', 'span[class*="job-name"]'],
       salary: ['.salary', '.job-salary', '[class*="salary"]'],
       company: ['.company-name', '.company-info .name', '[class*="company-name"]'],
