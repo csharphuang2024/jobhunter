@@ -121,7 +121,23 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
       <div class="hint" id="anMeta">按你采集到的岗位实时统计</div>
     </div>
     <div class="card">
-      <h3>TOP5 热门岗位类别</h3>
+      <h3>🔥 热门岗位 TOP5（具体岗位名）</h3>
+      <div id="anHot"></div>
+    </div>
+    <div class="card">
+      <h3>🚀 新兴/潜力岗位 TOP5</h3>
+      <div id="anEmerging"></div>
+    </div>
+    <div class="card">
+      <h3>💰 高薪岗位 TOP5（平均月薪）</h3>
+      <div id="anHigh"></div>
+    </div>
+    <div class="card">
+      <h3>📈 上升最快 TOP5（近3天新增）</h3>
+      <div id="anRising"></div>
+    </div>
+    <div class="card">
+      <h3>岗位大类分布</h3>
       <div id="anTop"></div>
     </div>
     <div class="card">
@@ -555,6 +571,38 @@ function renderAnalysis(){
   $("#anMeta").textContent = total
     ? "已采集 " + total + " 条岗位，实时统计（每次进入本页重新计算）"
     : "还没有岗位数据：先去「找活」搜几个关键词，这里就会出统计";
+  function titleRow(i, name, n, extra, color){
+    var max = 1;
+    var list = [d.hotTitles||[], d.emergingTitles||[], d.highPayTitles||[], d.risingTitles||[]];
+    return '<div class="row" style="align-items:flex-start;margin-bottom:10px">' +
+      '<div style="width:22px;font-weight:700;color:'+(color||"#1a73e8")+'">'+(i+1)+'</div>' +
+      '<div class="grow" style="min-width:0">' +
+      '<div style="font-size:14px;font-weight:600;line-height:1.35;word-break:break-all">'+Q(name)+'</div>' +
+      '<div class="hint" style="margin-top:2px">'+extra+'</div></div></div>';
+  }
+  function salaryTag(k){ return k > 0 ? (k + "K/月") : "薪资未标注"; }
+
+  var hot = d.hotTitles || [];
+  $("#anHot").innerHTML = hot.length ? hot.map(function(t,i){
+    return titleRow(i, t.name, t.n, "出现 " + t.n + " 次 · 平均 " + salaryTag(t.avgK) + " · 热度 " + t.n*10, "#e8710a");
+  }).join("") : '<div class="hint">暂无数据</div>';
+
+  var em = d.emergingTitles || [];
+  $("#anEmerging").innerHTML = em.length ? em.map(function(t,i){
+    return titleRow(i, t.name, t.n, "需求 " + t.n + " 次 · 平均 " + salaryTag(t.avgK), "#0f9d58");
+  }).join("") : '<div class="hint">这次采集里还没出现 AI/新兴方向的岗位，多搜「AI视频」「大模型」等关键词</div>';
+
+  var hp = d.highPayTitles || [];
+  $("#anHigh").innerHTML = hp.length ? hp.map(function(t,i){
+    return titleRow(i, t.name, t.n, t.avgK + "K/月 · 共 " + t.n + " 条", "#d93025");
+  }).join("") : '<div class="hint">岗位里暂时没有可解析的薪资</div>';
+
+  var rs = d.risingTitles || [];
+  $("#anRising").innerHTML = rs.length ? rs.map(function(t,i){
+    var dlt = (t.delta > 0 ? "+" : "") + t.delta;
+    return titleRow(i, t.name, t.n, "近3天 " + t.new3 + " 条 · 比前3天 " + dlt + " · 共 " + t.n + " 条", "#0f9d58");
+  }).join("") : '<div class="hint">暂无数据</div>';
+
   var cats = d.cats || [];
   var maxC = cats.length ? cats[0].n : 0;
   var top = cats.slice(0,5).map(function(c,i){

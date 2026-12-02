@@ -188,8 +188,73 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
                 catSalaryN[hit] = (catSalaryN[hit] ?: 0) + 1
             }
         }
+        // ---- 具体岗位名维度 ----
+        val tCount = HashMap<String, Int>()
+        val tSal = HashMap<String, Double>()
+        val tSalN = HashMap<String, Int>()
+        val tNew3 = HashMap<String, Int>()
+        val tOld3 = HashMap<String, Int>()
+        val nowMs = System.currentTimeMillis()
+        val d3 = 3L * 24 * 3600 * 1000
+        for (i in 0 until all.length()) {
+            val o = all.optJSONObject(i) ?: continue
+            val key = titleKey(o.optString("title"))
+            if (key.length < 2) continue
+            tCount[key] = (tCount[key] ?: 0) + 1
+            val k = salaryK(o.optString("salary"))
+            if (k > 0) { tSal[key] = (tSal[key] ?: 0.0) + k; tSalN[key] = (tSalN[key] ?: 0) + 1 }
+            val last = o.optLong("last", nowMs)
+            if (nowMs - last <= d3) tNew3[key] = (tNew3[key] ?: 0) + 1
+            else if (nowMs - last <= 2 * d3) tOld3[key] = (tOld3[key] ?: 0) + 1
+        }
+        fun avgK(key: String): Double {
+            val n = tSalN[key] ?: 0
+            return if (n > 0) (tSal[key] ?: 0.0) / n else 0.0
+        }
         val out = JSONObject()
         out.put("total", total)
+
+        // 1) 热门岗位（按出现次数）
+        val hot = JSONArray()
+        tCount.entries.sortedByDescending { it.value }.take(5).forEach { e ->
+            hot.put(JSONObject().put("name", e.key).put("n", e.value)
+                .put("avgK", Math.round(avgK(e.key) * 10) / 10.0))
+        }
+        out.put("hotTitles", hot)
+
+        // 2) 新兴/潜力岗位（关键词命中 + 热度）
+        val emergingRe = Regex(
+            "(ai视频|aigc|ai|人工智能|大模型|llm|多模态|算法|数字人|短视频|直播|剪辑|生成式|" +
+            "鸿蒙|harmony|智能座舱|自动驾驶|机器人|具身|新能源|储能|芯片|半导体|云原生|k8s|" +
+            "数据治理|数据分析|商业化|私域|跨境电商|提示词|出海)", RegexOption.IGNORE_CASE)
+        val emerging = JSONArray()
+        tCount.entries.filter { emergingRe.containsMatchIn(it.key) }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { avgK(it.key) })
+            .take(5).forEach { e ->
+                emerging.put(JSONObject().put("name", e.key).put("n", e.value)
+                    .put("avgK", Math.round(avgK(e.key) * 10) / 10.0))
+            }
+        out.put("emergingTitles", emerging)
+
+        // 3) 高薪岗位（平均薪资，需有薪资）
+        val highPay = JSONArray()
+        tCount.keys.filter { avgK(it) > 0 }
+            .sortedByDescending { avgK(it) }.take(5).forEach { key ->
+                highPay.put(JSONObject().put("name", key).put("avgK", Math.round(avgK(key) * 10) / 10.0)
+                    .put("n", tCount[key] ?: 0))
+            }
+        out.put("highPayTitles", highPay)
+
+        // 4) 上升最快（近 3 天比前 3 天新增多）
+        val rising = JSONArray()
+        tCount.keys.map { key ->
+            Pair(key, (tNew3[key] ?: 0) - (tOld3[key] ?: 0))
+        }.sortedByDescending { it.second }.take(5).forEach { p ->
+            rising.put(JSONObject().put("name", p.first).put("delta", p.second)
+                .put("n", tCount[p.first] ?: 0).put("new3", tNew3[p.first] ?: 0)
+                .put("avgK", Math.round(avgK(p.first) * 10) / 10.0))
+        }
+        out.put("risingTitles", rising)
         val srcArr = JSONArray()
         srcCount.entries.sortedByDescending { it.value }.take(6).forEach {
             srcArr.put(JSONObject().put("name", it.key).put("n", it.value))
@@ -218,6 +283,18 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         }
         out.put("days", dayArr)
         return out
+    }
+
+    /** 把岗位标题归一化成"岗位名"：去括号、去地域、去编码/校招后缀 */
+    private fun titleKey(raw: String): String {
+        var t = raw.trim()
+        t = t.replace(Regex("[（(\\[【][^）)\\]】]{0,24}[）)\\]】]"), " ")
+        t = t.replace(Regex("\\s*[-—|·/].*$"), " ")
+        t = t.replace(Regex("(?i)(北京|上海|广州|深圳|杭州|成都|南京|武汉|西安|苏州|天津|重庆|长沙|郑州|合肥|厦门|青岛|济南|福州|东莞|佛山|宁波|无锡|珠海|沈阳|大连|昆明|南昌|贵阳|南宁|石家庄|太原|哈尔滨|长春|兰州|海口|全国)"), " ")
+        t = t.replace(Regex("[0-9]{1,2}\\s*-\\s*[0-9]{1,2}\\s*[kK千万].*"), " ")
+        t = t.replace(Regex("(急招|急聘|高薪|诚聘|双休|包吃住|双休|五险一金|校招|社招|实习|兼职|全职|[0-9]{4}届?[0-9]{0,4})"), " ")
+        t = t.replace(Regex("\\s+"), " ").trim()
+        return t
     }
 
     private fun salaryK(s: String): Double {
