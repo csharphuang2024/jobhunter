@@ -67,7 +67,50 @@ object Cities {
     }
 }
 
-class Channel(val id: String, val name: String, val tpl: String, var enabled: Boolean, val kind: String)
+/** 岗位大类：决定自动启用哪些平台 */
+enum class JobType(val key: String, val label: String, val tags: List<String>) {
+    WHITE("white", "普通白领", listOf("白领", "综合")),
+    TECH("tech", "互联网技术", listOf("互联网", "技术")),
+    SENIOR("senior", "中高端/管理", listOf("中高端", "管理")),
+    FRESH("fresh", "应届/实习/校招", listOf("应届", "实习", "校招")),
+    BLUE("blue", "蓝领/本地服务", listOf("蓝领", "本地", "兼职")),
+    MEDICAL("medical", "医疗医护", listOf("医疗")),
+    HOTEL("hotel", "酒店/餐饮/文旅", listOf("酒店")),
+    GOV("gov", "国企/事业单位", listOf("国企", "事业单位"))
+}
+
+object Classifier {
+    private val rules: List<Pair<JobType, List<String>>> = listOf(
+        JobType.MEDICAL to listOf("护士", "医师", "医生", "药师", "药学", "检验", "影像", "临床", "护理", "康复", "中医", "口腔"),
+        JobType.HOTEL to listOf("酒店", "餐饮", "厨师", "后厨", "前厅", "客房", "民宿", "旅游", "景区", "咖啡师", "调酒", "烘焙"),
+        JobType.FRESH to listOf("实习", "应届", "校招", "管培", "校园"),
+        JobType.BLUE to listOf("普工", "操作工", "店员", "收银", "保洁", "保安", "司机", "快递", "外卖", "骑手",
+            "仓库", "分拣", "搬运", "服务员", "美容", "美发", "焊工", "电工", "木工", "叉车", "工地", "装修",
+            "技工", "装配", "质检员", "包装", "普工", "小时工", "兼职", "门店"),
+        JobType.TECH to listOf("java", "python", "前端", "后端", "android", "安卓", "ios", "算法", "测试", "运维",
+            "数据", "产品经理", "ui", "ux", "设计", "全栈", "c++", "golang", "php", "vue", "react", "大数据",
+            "人工智能", "ai", "嵌入式", "网络安全", "架构"),
+        JobType.SENIOR to listOf("经理", "总监", "主管", "专家", "架构师", "负责人", "head", "lead", "vp", "合伙人"),
+        JobType.GOV to listOf("国企", "央企", "事业编", "公务员", "选调", "公益岗", "编内", "国家电网", "银行"),
+        JobType.WHITE to listOf("会计", "财务", "行政", "人事", "hr", "文员", "运营", "销售", "客服", "市场",
+            "采购", "审计", "法务", "外贸", "教师", "助理", "秘书", "商务")
+    )
+
+    fun detect(keyword: String): JobType {
+        val kw = keyword.lowercase(Locale.getDefault())
+        if (kw.isBlank()) return JobType.WHITE
+        var best: JobType = JobType.WHITE
+        var bestHit = 0
+        rules.forEach { (type, words) ->
+            var hit = 0
+            words.forEach { w -> if (kw.contains(w)) hit += if (w.length >= 3) 2 else 1 }
+            if (hit > bestHit) { bestHit = hit; best = type }
+        }
+        return best
+    }
+}
+
+class Channel(val id: String, val name: String, val tpl: String, var enabled: Boolean, val kind: String, val tags: String)
 
 class Engine(private val ctx: Context) {
 
@@ -83,16 +126,42 @@ class Engine(private val ctx: Context) {
     private var doneFlag = false
     private var retried = false
     private var searchToken = 0
+    private var pendingCb: ((String) -> Unit)? = null
+    private var timeoutRunnable: Runnable? = null
 
     companion object {
-        private val BAD_TITLE_RE = Regex("(许可证|营业执照|意见反馈|隐私|用户协议|客服|举报|投诉|关于我们|筛选|排序|区域|类别|查看更多|加载更多|登录|注册|首页|招聘信息发布)", RegexOption.IGNORE_CASE)
         const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+
+        val BAD_TITLE_RE = Regex("(许可证|营业执照|意见反馈|隐私|用户协议|客服电话|举报|投诉|关于我们|筛选|排序|区域|类别|查看更多|加载更多|登录|注册|首页|招聘信息发布|Copyright)", RegexOption.IGNORE_CASE)
+
+        private val SYNONYMS = mapOf(
+            "android" to listOf("安卓"), "安卓" to listOf("android"),
+            "ios" to listOf("苹果", "iOS"), "前端" to listOf("web前端", "h5"),
+            "后端" to listOf("服务端", "java开发"), "普工" to listOf("操作工", "生产工", "车间"),
+            "护士" to listOf("护理", "护士长"), "会计" to listOf("财务", "出纳"),
+            "销售" to listOf("业务员", "销售代表", "业务经理"), "司机" to listOf("驾驶员", "货运司机"),
+            "保安" to listOf("安保", "秩序维护"), "店员" to listOf("营业员", "导购"),
+            "客服" to listOf("客户服务", "售后"), "厨师" to listOf("后厨", "炒锅"),
+            "外卖" to listOf("骑手", "配送员"), "快递" to listOf("派送员", "收派员"),
+            "文员" to listOf("行政", "内勤"), "运营" to listOf("新媒体运营", "电商运营"),
+            "实习" to listOf("实习生", "intern"), "应届" to listOf("校招", "毕业生")
+        )
+
         val DEFAULT_CHANNELS = listOf(
-            Channel("zhipin", "BOSS直聘", "https://www.zhipin.com/web/geek/job?query={kw}&city={zhipin}", true, "builtin"),
-            Channel("zhaopin", "智联招聘", "https://sou.zhaopin.com/?kw={kw}&jl={jl}", true, "builtin"),
-            Channel("58", "58同城", "https://{p58}.58.com/job/?key={kw}", true, "builtin"),
-            Channel("lagou", "拉勾", "https://www.lagou.com/wn/jobs?kd={kw}&city={lagou}", true, "builtin"),
-            Channel("51job", "前程无忧", "https://we.51job.com/pc/search?keyword={kw}&jobArea={area}", true, "builtin")
+            Channel("zhipin", "BOSS直聘", "https://www.zhipin.com/web/geek/job?query={kw}&city={zhipin}", true, "builtin", "白领,互联网,中高端,蓝领"),
+            Channel("zhaopin", "智联招聘", "https://sou.zhaopin.com/?kw={kw}&jl={jl}", true, "builtin", "白领,国企,应届,医疗"),
+            Channel("51job", "前程无忧", "https://we.51job.com/pc/search?keyword={kw}&jobArea={area}", true, "builtin", "白领,应届,互联网"),
+            Channel("lagou", "拉勾", "https://www.lagou.com/wn/jobs?kd={kw}&city={lagou}", true, "builtin", "互联网"),
+            Channel("58", "58同城", "https://{p58}.58.com/sou/?key={kw}&class=job", true, "builtin", "蓝领,本地"),
+            Channel("liepin", "猎聘", "https://m.liepin.com/zhaopin/?key={kw}", true, "builtin", "中高端,管理"),
+            Channel("shixiseng", "实习僧", "https://www.shixiseng.com/interns?keyword={kw}", true, "builtin", "实习,应届"),
+            Channel("nowcoder", "牛客校招", "https://www.nowcoder.com/jobs/recommend/campus?query={kw}", true, "builtin", "应届,互联网"),
+            Channel("ncss", "国家大学生就业平台", "https://www.ncss.cn/student/jobs/index.html?keyword={kw}", true, "builtin", "应届,国企"),
+            Channel("mohrss", "中国公共招聘网", "http://job.mohrss.gov.cn/", true, "builtin", "国企,事业单位"),
+            Channel("iguopin", "国聘网", "https://www.iguopin.com/", true, "builtin", "国企,中高端"),
+            Channel("yupao", "鱼泡网", "https://www.yupao.com/zhaogong/?keyword={kw}", true, "builtin", "蓝领,技工"),
+            Channel("veryeast", "最佳东方", "https://www.veryeast.cn/jobs/?keyword={kw}", true, "builtin", "酒店"),
+            Channel("jobmd", "丁香人才", "https://www.jobmd.cn/", true, "builtin", "医疗")
         )
     }
 
@@ -104,6 +173,7 @@ class Engine(private val ctx: Context) {
         put("exclude", prefs.getString("exclude", "外包,中介,劳务派遣,猎头,保险,贷款") ?: "")
         put("greet", prefs.getString("greet", "您好，我看了贵司的岗位，非常感兴趣，方便聊聊吗？") ?: "")
         put("autoRefresh", prefs.getBoolean("autoRefresh", false))
+        put("jobType", prefs.getString("jobType", "auto") ?: "auto")
         put("cities", Cities.names())
     }
 
@@ -115,6 +185,7 @@ class Engine(private val ctx: Context) {
             .putString("exclude", o.optString("exclude", ""))
             .putString("greet", o.optString("greet", ""))
             .putBoolean("autoRefresh", o.optBoolean("autoRefresh", false))
+            .putString("jobType", o.optString("jobType", "auto"))
             .apply()
     }
 
@@ -122,14 +193,34 @@ class Engine(private val ctx: Context) {
     fun channels(): JSONArray {
         val raw = prefs.getString("channels", null)
         if (raw.isNullOrBlank()) return defaultChannelsArray()
-        return try { JSONArray(raw) } catch (e: Exception) { defaultChannelsArray() }
+        return try { mergeDefaults(JSONArray(raw)) } catch (e: Exception) { defaultChannelsArray() }
+    }
+
+    /** 老版本存的渠道表缺新渠道/标签时补齐 */
+    private fun mergeDefaults(saved: JSONArray): JSONArray {
+        val byId = HashMap<String, JSONObject>()
+        for (i in 0 until saved.length()) {
+            val o = saved.optJSONObject(i) ?: continue
+            byId[o.optString("id")] = o
+        }
+        val out = JSONArray()
+        DEFAULT_CHANNELS.forEach { c ->
+            val o = byId[c.id]
+            out.put(JSONObject().put("id", c.id).put("name", c.name).put("tpl", c.tpl)
+                .put("enabled", o?.optBoolean("enabled", true) ?: true)
+                .put("kind", "builtin").put("tags", c.tags))
+            byId.remove(c.id)
+        }
+        byId.values.forEach { out.put(it) }
+        prefs.edit().putString("channels", out.toString()).apply()
+        return out
     }
 
     private fun defaultChannelsArray(): JSONArray {
         val a = JSONArray()
         DEFAULT_CHANNELS.forEach { c ->
             a.put(JSONObject().put("id", c.id).put("name", c.name).put("tpl", c.tpl)
-                .put("enabled", c.enabled).put("kind", c.kind))
+                .put("enabled", c.enabled).put("kind", c.kind).put("tags", c.tags))
         }
         prefs.edit().putString("channels", a.toString()).apply()
         return a
@@ -144,9 +235,34 @@ class Engine(private val ctx: Context) {
         val out = ArrayList<Channel>()
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
-            out.add(Channel(o.optString("id"), o.optString("name"), o.optString("tpl"), o.optBoolean("enabled", true), o.optString("kind", "builtin")))
+            out.add(Channel(o.optString("id"), o.optString("name"), o.optString("tpl"),
+                o.optBoolean("enabled", true), o.optString("kind", "builtin"), o.optString("tags", "")))
         }
         return out
+    }
+
+    /** 按岗位类型自动挑选平台，返回 {type,label,ids,reason} */
+    fun plan(keyword: String, manualType: String): JSONObject {
+        val type = when {
+            manualType.isBlank() || manualType == "auto" -> Classifier.detect(keyword)
+            else -> JobType.values().firstOrNull { it.key == manualType } ?: Classifier.detect(keyword)
+        }
+        val wanted = type.tags.toMutableSet().apply { add("白领") }
+        val picked = ArrayList<Channel>()
+        val skipped = ArrayList<String>()
+        loadChannelList().forEach { ch ->
+            val tags = ch.tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (!ch.enabled) return@forEach
+            val hit = tags.any { wanted.contains(it) }
+            if (hit) picked.add(ch) else skipped.add(ch.name)
+        }
+        val ids = JSONArray()
+        picked.forEach { ids.put(it.id) }
+        val label = type.label
+        val reason = "关键词「" + keyword + "」→ 判定为「" + label + "」，优先 " +
+            picked.joinToString("、") { it.name } + "（" + picked.size + " 个渠道）"
+        return JSONObject().put("type", type.key).put("label", label).put("ids", ids)
+            .put("reason", reason).put("count", picked.size)
     }
 
     fun buildUrl(ch: Channel, keyword: String, city: CityRow): String {
@@ -188,9 +304,6 @@ class Engine(private val ctx: Context) {
         return w
     }
 
-    private var pendingCb: ((String) -> Unit)? = null
-    private var timeoutRunnable: Runnable? = null
-
     private val SCROLL_JS =
         "(function(){var n=0,t=setInterval(function(){window.scrollBy(0,800);n++;if(n>5){clearInterval(t);}},120)})()"
 
@@ -199,7 +312,7 @@ class Engine(private val ctx: Context) {
         "var sig=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|面议|薪资)/.test(t)?1:0;" +
         "return (sig?10000:0)+t.length})()"
 
-    fun crawl(url: String, timeoutMs: Long = 35000, cb: (String) -> Unit) {
+    fun crawl(url: String, timeoutMs: Long = 30000, cb: (String) -> Unit) {
         main.post {
             pendingCb = cb
             doneFlag = false
@@ -212,7 +325,7 @@ class Engine(private val ctx: Context) {
                 w.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url2: String?) {
                         if (doneFlag) return
-                        main.postDelayed({ probeReady(w, 0) }, 1500)
+                        main.postDelayed({ probeReady(w, 0) }, 1200)
                     }
                     override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
                         failCrawl()
@@ -241,8 +354,8 @@ class Engine(private val ctx: Context) {
             w.evaluateJavascript(PROBE_JS) { raw ->
                 if (doneFlag) return@evaluateJavascript
                 val n = raw.trim('"').toDoubleOrNull()?.toInt() ?: 0
-                if (n >= 10000 || tries >= 12) scrollThenExtract(w)
-                else main.postDelayed({ probeReady(w, tries + 1) }, 800)
+                if (n >= 10000 || tries >= 10) scrollThenExtract(w)
+                else main.postDelayed({ probeReady(w, tries + 1) }, 700)
             }
         } catch (e: Exception) {
             scrollThenExtract(w)
@@ -252,7 +365,7 @@ class Engine(private val ctx: Context) {
     private fun scrollThenExtract(w: WebView) {
         if (doneFlag) return
         try { w.evaluateJavascript(SCROLL_JS, null) } catch (e: Exception) {}
-        main.postDelayed({ extractNow(w) }, 1500)
+        main.postDelayed({ extractNow(w) }, 1200)
     }
 
     private fun extractNow(w: WebView) {
@@ -263,7 +376,7 @@ class Engine(private val ctx: Context) {
                 val body = decodeJs(raw)
                 if (body.contains("\"items\":[]") && !retried) {
                     retried = true
-                    main.postDelayed({ extractNow(w) }, 2500)
+                    main.postDelayed({ extractNow(w) }, 2200)
                 } else {
                     doneFlag = true
                     timeoutRunnable?.let { main.removeCallbacks(it) }
@@ -293,117 +406,44 @@ class Engine(private val ctx: Context) {
         return try { JSONObject(raw) } catch (e: Exception) { JSONObject() }
     }
 
-    // ---------------- search ----------------
-    fun search(keyword: String, cityName: String, ids: List<String>, done: (JSONObject) -> Unit = {}) {
-        val myToken = ++searchToken
-        val city = Cities.byName(cityName)
-        val chs = loadChannelList().filter { it.enabled && (ids.isEmpty() || ids.contains(it.id)) }
-        val result = JSONObject()
-        main.post {
-            if (chs.isEmpty()) {
-                result.put("error", "没有启用的渠道")
-                event?.invoke("done", result.toString())
-                done(result); return@post
-            }
-            val per = JSONObject()
-            var newCount = 0
-            var total = 0
-            var okChannels = 0
-
-            fun step(i: Int) {
-                if (myToken != searchToken) return
-                if (i >= chs.size) {
-                    result.put("channels", per).put("newCount", newCount)
-                        .put("total", total).put("ok", okChannels).put("all", chs.size)
-                    event?.invoke("done", result.toString())
-                    done(result)
-                    return
-                }
-                val ch = chs[i]
-                event?.invoke("progress", JSONObject().put("i", i + 1).put("n", chs.size).put("name", ch.name).toString())
-                val url = buildUrl(ch, keyword, city)
-                crawl(url) { raw ->
-                    if (myToken != searchToken) return@crawl
-                    val obj = parse(raw)
-                    val items = obj.optJSONArray("items") ?: JSONArray()
-                    var added = 0
-                    for (k in 0 until items.length()) {
-                        val it = items.optJSONObject(k) ?: continue
-                        val title = it.optString("t").trim()
-                        if (title.isBlank()) continue
-                        if (BAD_TITLE_RE.containsMatchIn(title)) continue
-                        val source = ch.name
-                        val id = sha1(ch.id + "|" + title + "|" + it.optString("c") + "|" + it.optString("s"))
-                        val score = scoreOf(it.optString("t"), it.optString("c"), it.optString("sn"), it.optString("s"))
-                        val isNew = store.upsert(
-                            id, title, it.optString("c"), it.optString("s"), it.optString("l"),
-                            it.optString("e"), it.optString("ed"), source, it.optString("u"),
-                            it.optString("sn"), score, System.currentTimeMillis()
-                        )
-                        if (isNew) added++
-                        total++
-                    }
-                    if (items.length() > 0) okChannels++
-                    newCount += added
-                    per.put(ch.id, added)
-                    event?.invoke(
-                        "channel",
-                        JSONObject().put("id", ch.id).put("name", ch.name).put("count", added)
-                            .put("found", items.length()).put("blocked", obj.optBoolean("blocked"))
-                            .put("login", obj.optBoolean("needLogin")).put("url", url).toString()
-                    )
-                    main.postDelayed({ step(i + 1) }, 300)
-                }
-            }
-            step(0)
-        }
+    // ---------------- relevance ----------------
+    private fun tokens(keyword: String): List<String> {
+        val base = keyword.lowercase(Locale.getDefault())
+            .split(" ", ",", "，", "/", "、", "|").map { it.trim() }.filter { it.length >= 2 }
+        val out = LinkedHashSet<String>()
+        out.addAll(base)
+        base.forEach { b -> SYNONYMS[b]?.forEach { out.add(it.lowercase(Locale.getDefault())) } }
+        return out.toList()
     }
 
-    fun extractFrom(w: WebView, cb: (Int) -> Unit) {
-        main.post {
-            try {
-                w.evaluateJavascript("(function(){var __r=" + extractor + ";return __r;})()") { raw ->
-                    val obj = parse(decodeJs(raw))
-                    val items = obj.optJSONArray("items") ?: JSONArray()
-                    var added = 0
-                    for (k in 0 until items.length()) {
-                        val it = items.optJSONObject(k) ?: continue
-                        val title = it.optString("t").trim()
-                        if (title.isBlank()) continue
-                        val hostName = try { android.net.Uri.parse(it.optString("u")).host ?: "本页" } catch (e: Exception) { "本页" }
-                        val id = sha1("page|" + title + "|" + it.optString("c") + "|" + it.optString("s"))
-                        val score = scoreOf(it.optString("t"), it.optString("c"), it.optString("sn"), it.optString("s"))
-                        val isNew = store.upsert(
-                            id, title, it.optString("c"), it.optString("s"), it.optString("l"),
-                            it.optString("e"), it.optString("ed"), hostName, it.optString("u"),
-                            it.optString("sn"), score, System.currentTimeMillis()
-                        )
-                        if (isNew) added++
-                    }
-                    event?.invoke("collect", JSONObject().put("count", added).put("found", items.length()).toString())
-                    cb(added)
-                }
-            } catch (e: Exception) { cb(0) }
-        }
+    /** 标题/公司/摘要里必须出现关键词或同义词，否则丢弃（防止平台默认推荐页污染） */
+    private fun isRelevant(title: String, company: String, snippet: String, keyword: String): Boolean {
+        val kw = keyword.trim()
+        if (kw.isEmpty()) return true
+        val toks = tokens(kw)
+        if (toks.isEmpty()) return true
+        val t = title.lowercase(Locale.getDefault())
+        val c = company.lowercase(Locale.getDefault())
+        val s = snippet.lowercase(Locale.getDefault())
+        return toks.any { t.contains(it) || s.contains(it) || c.contains(it) }
     }
 
-    // ---------------- scoring ----------------
-    private fun scoreOf(title: String, company: String, snippet: String, salary: String): Int {
-        val kw = (prefs.getString("kw", "") ?: "").lowercase(Locale.getDefault())
+    private fun scoreOf(title: String, company: String, snippet: String, salary: String, keyword: String): Int {
         val minK = prefs.getInt("minK", 0)
         val ex = (prefs.getString("exclude", "") ?: "").split(",", "，").map { it.trim() }.filter { it.isNotEmpty() }
-        val text = "$title $company $snippet".lowercase(Locale.getDefault())
-        var s = 30
-        kw.split(" ", "，", ",").map { it.trim() }.filter { it.length > 1 }.forEach { t ->
-            if (title.lowercase(Locale.getDefault()).contains(t)) s += 25
-            else if (text.contains(t)) s += 6
-        }
+        val toks = tokens(keyword)
+        val t = title.lowercase(Locale.getDefault())
+        val c = company.lowercase(Locale.getDefault())
+        val s = snippet.lowercase(Locale.getDefault())
+        var score = 15
+        if (toks.any { t.contains(it) }) score += 45
+        if (toks.any { s.contains(it) }) score += 15
+        if (toks.any { c.contains(it) }) score += 5
         val sal = salaryK(salary)
-        if (minK > 0 && sal > 0) s += if (sal >= minK) 18 else -22
-        if (sal <= 0) s -= 4
-        ex.forEach { if (it.length > 1 && text.contains(it.lowercase(Locale.getDefault()))) s -= 70 }
-        if (text.contains("外包") || text.contains("派遣")) s -= 25
-        return s
+        if (minK > 0 && sal > 0) score += if (sal >= minK) 15 else -20
+        ex.forEach { if (it.length > 1 && (t + c + s).contains(it.lowercase(Locale.getDefault()))) score -= 90 }
+        if (BAD_TITLE_RE.containsMatchIn(title)) score -= 200
+        return score
     }
 
     private fun salaryK(s: String): Double {
@@ -421,5 +461,120 @@ class Engine(private val ctx: Context) {
         val sb = StringBuilder()
         d.forEach { sb.append(String.format("%02x", it)) }
         return sb.toString()
+    }
+
+    /** 0 = 被判为不相关/噪声丢弃, 1 = 新入库, 2 = 池里已有 */
+    private fun insertItem(title: String, company: String, salary: String, city: String, exp: String,
+                           edu: String, source: String, url: String, snippet: String, keyword: String): Int {
+        if (title.isBlank() || BAD_TITLE_RE.containsMatchIn(title)) return 0
+        if (!isRelevant(title, company, snippet, keyword)) return 0
+        val id = sha1(source + "|" + title + "|" + company + "|" + salary)
+        val score = scoreOf(title, company, snippet, salary, keyword)
+        val fresh = store.upsert(id, title, company, salary, city, exp, edu, source, url, snippet, score, System.currentTimeMillis())
+        return if (fresh) 1 else 2
+    }
+
+    // ---------------- search ----------------
+    fun search(keyword: String, cityName: String, ids: List<String>, done: (JSONObject) -> Unit = {}) {
+        val myToken = ++searchToken
+        val city = Cities.byName(cityName)
+        val chs = loadChannelList().filter { it.enabled && (ids.isEmpty() || ids.contains(it.id)) }
+        val result = JSONObject()
+        main.post {
+            if (chs.isEmpty()) {
+                result.put("error", "没有可用的渠道")
+                event?.invoke("done", result.toString())
+                done(result); return@post
+            }
+            val per = JSONObject()
+            var newCount = 0
+            var total = 0
+            var filtered = 0
+            var okChannels = 0
+
+            fun step(i: Int) {
+                if (myToken != searchToken) return
+                if (i >= chs.size) {
+                    result.put("channels", per).put("newCount", newCount)
+                        .put("total", total).put("ok", okChannels).put("all", chs.size)
+                        .put("filtered", filtered)
+                    event?.invoke("done", result.toString())
+                    done(result)
+                    return
+                }
+                val ch = chs[i]
+                event?.invoke("progress", JSONObject().put("i", i + 1).put("n", chs.size).put("name", ch.name).toString())
+                val url = buildUrl(ch, keyword, city)
+                crawl(url) { raw ->
+                    if (myToken != searchToken) return@crawl
+                    val obj = parse(raw)
+                    val items = obj.optJSONArray("items") ?: JSONArray()
+                    var added = 0
+                    var dropped = 0
+                    for (k in 0 until items.length()) {
+                        val it = items.optJSONObject(k) ?: continue
+                        when (insertItem(
+                            it.optString("t").trim(), it.optString("c"), it.optString("s"), it.optString("l"),
+                            it.optString("e"), it.optString("ed"), ch.name, it.optString("u"),
+                            it.optString("sn"), keyword
+                        )) {
+                            1 -> added++
+                            0 -> dropped++
+                        }
+                    }
+                    if (items.length() > 0) okChannels++
+                    filtered += dropped
+                    newCount += added
+                    per.put(ch.id, added)
+                    event?.invoke(
+                        "channel",
+                        JSONObject().put("id", ch.id).put("name", ch.name).put("count", added)
+                            .put("found", items.length()).put("dropped", dropped)
+                            .put("blocked", obj.optBoolean("blocked"))
+                            .put("login", obj.optBoolean("needLogin")).put("url", url).toString()
+                    )
+                    main.postDelayed({ step(i + 1) }, 250)
+                }
+            }
+            step(0)
+        }
+    }
+
+    fun extractFrom(w: WebView, keyword: String, cb: (Int) -> Unit) {
+        main.post {
+            try {
+                w.evaluateJavascript("(function(){var __r=" + extractor + ";return __r;})()") { raw ->
+                    val obj = parse(decodeJs(raw))
+                    val items = obj.optJSONArray("items") ?: JSONArray()
+                    var added = 0
+                    for (k in 0 until items.length()) {
+                        val it = items.optJSONObject(k) ?: continue
+                        val hostName = try { android.net.Uri.parse(it.optString("u")).host ?: "本页" } catch (e: Exception) { "本页" }
+                        if (insertItem(
+                                it.optString("t").trim(), it.optString("c"), it.optString("s"), it.optString("l"),
+                                it.optString("e"), it.optString("ed"), hostName, it.optString("u"),
+                                it.optString("sn"), keyword
+                            ) == 1) added++
+                    }
+                    event?.invoke("collect", JSONObject().put("count", added).put("found", items.length()).toString())
+                    cb(added)
+                }
+            } catch (e: Exception) { cb(0) }
+        }
+    }
+
+    /** 清理岗位池里跟当前关键词无关的旧条目 */
+    fun purge(keyword: String): Int {
+        if (keyword.isBlank()) return 0
+        val all = store.query(-1, "", "score", 5000)
+        var removed = 0
+        for (i in 0 until all.length()) {
+            val o = all.optJSONObject(i) ?: continue
+            if (!isRelevant(o.optString("title"), o.optString("company"), o.optString("snippet"), keyword)) {
+                store.delete(o.optString("id"))
+                removed++
+            }
+        }
+        return removed
     }
 }

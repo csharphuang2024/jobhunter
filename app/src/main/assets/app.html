@@ -88,7 +88,10 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
         <select id="city" style="flex:1"></select>
         <button class="pri" id="go" style="flex:0 0 auto;min-width:108px">开始搜索</button>
       </div>
+      <div style="margin-top:10px"><label class="lb">岗位类型（自动=按关键词判断）</label>
+        <div class="chips" id="typeChips"></div></div>
       <div class="chips" id="srcChips"></div>
+      <div class="hint" id="planHint" style="display:none"></div>
       <div class="hint" id="searchHint">首次使用请先在「渠道」里打开对应站点并登录一次，Cookie 会保留，之后采集才稳定。</div>
     </div>
     <div id="results"></div>
@@ -146,6 +149,7 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
     <div class="card">
       <h3>岗位池</h3>
       <div class="row"><button class="ghost" id="mShare" style="flex:1">分享岗位池统计</button><button class="warn" id="mClear" style="flex:1">清空岗位池</button></div>
+      <div class="row" style="margin-top:8px"><button class="ghost" id="mPurge" style="flex:1">清理无关岗位（按当前关键词）</button></div>
     </div>
     <div class="card">
       <h3>使用说明与边界</h3>
@@ -178,7 +182,8 @@ function showErr(t){
 }
 window.onerror = function(mm, src, l, c){ dlog("JSERR " + mm + " @" + l + ":" + c); showErr(mm); return false; };
 dlog("start JH=" + (typeof window.JH) + " proto=" + (window.JH ? typeof window.JH.api : "n/a"));
-var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:""};
+var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:""};
+var TYPES = [["auto","自动"],["white","普通白领"],["tech","互联网技术"],["senior","中高端"],["fresh","应届实习"],["blue","蓝领本地"],["medical","医疗医护"],["hotel","酒店餐饮"],["gov","国企事业"]];
 var curJobs = [];
 var chStats = {};
 var lastSummary = null;
@@ -224,6 +229,7 @@ function bootInner(){
   S.ids = S.channels.filter(function(c){return c.enabled}).map(function(c){return c.id});
   $("#kw").value = S.kw || "";
   fillCities();
+  renderTypeChips();
   renderChips();
   renderSearch();
   renderChannels();
@@ -238,6 +244,21 @@ function fillCities(){
   (S.cities||[]).forEach(function(c){
     sel.insertAdjacentHTML("beforeend", '<option value="'+Q(c)+'" '+(c===S.city?"selected":"")+'>'+Q(c)+'</option>');
     m.insertAdjacentHTML("beforeend", '<option value="'+Q(c)+'" '+(c===S.city?"selected":"")+'>'+Q(c)+'</option>');
+  });
+}
+function renderTypeChips(){
+  var box = $("#typeChips"); box.innerHTML="";
+  TYPES.forEach(function(t){
+    box.insertAdjacentHTML("beforeend", '<button class="chip '+(S.jobType===t[0]?"on":"")+'" data-type="'+t[0]+'">'+t[1]+'</button>');
+  });
+  box.querySelectorAll(".chip").forEach(function(b){
+    b.onclick = function(){
+      S.jobType = b.dataset.type;
+      renderTypeChips();
+      J("saveSettings", {kw:$("#kw").value.trim(), city:$("#city").value, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh, jobType:S.jobType});
+      var pl = J("plan", {kw:$("#kw").value.trim()||"岗位", type:S.jobType});
+      if (pl.reason) { var el=$("#planHint"); el.style.display="block"; el.textContent = pl.reason; }
+    };
   });
 }
 function renderChips(){
@@ -323,7 +344,8 @@ function onDone(d){
     return '<div class="chrow" style="padding:8px 0"><div class="chhead"><div class="grow"><div class="nm" style="font-size:13.5px">'+Q(c.name)+'</div></div>'+tag+'</div></div>';
   }).join("");
   box.innerHTML = '<div class="card"><div class="row" style="margin-bottom:4px"><b style="font-size:14px">本次结果</b><span style="flex:1"></span>' +
-    '<span class="src">新增 '+d.newCount+'</span><span class="src">池中 '+d.total+'</span></div>' + rows +
+    '<span class="src">新增 '+d.newCount+'</span><span class="src">池中 '+d.total+'</span>' +
+    (d.filtered ? '<span class="src">已过滤 ' + d.filtered + ' 条不相关</span>' : '') + '</div>' + rows +
     '<div class="hint" style="margin-top:8px">点下方「岗位池」筛选、收藏、打开详情投递。某站 0 条多是没登录或触发验证。</div></div>';
   refreshPool();
   var b = J("boot");
@@ -351,7 +373,7 @@ function renderChannels(){
     row.innerHTML = '<div class="chhead"><div class="grow"><div class="nm">'+Q(c.name)+
       ' <span style="font-size:10px;color:#7c848f;background:#f1f4f8;border-radius:5px;padding:1px 5px;font-weight:400">'+(c.kind==="custom"?"自定义":"内置")+'</span></div></div>'+
       '<div class="sw '+(c.enabled?"on":"")+'" data-id="'+Q(c.id)+'"></div></div>'+
-      '<div class="u">'+Q(c.tpl)+'</div>';
+      '<div class="u">'+Q(c.tpl)+'</div>' + (c.tags ? '<div class="hint" style="margin:5px 0 0">适配：'+Q(c.tags)+'</div>' : '');
     box.appendChild(row);
     var sw = row.querySelector(".sw");
     sw.onclick = function(){
@@ -431,10 +453,13 @@ function init(){
     S.kw = $("#kw").value.trim(); S.city = $("#city").value;
     if (!S.kw) { toast("先填岗位关键词"); return; }
     if (!S.ids.length) { toast("至少打开一个渠道"); return; }
-    J("saveSettings", {kw:S.kw, city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
+    J("saveSettings", {kw:S.kw, city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh, jobType:S.jobType});
     setProgress(0,1,"准备中");
     chStats = {};
-    J("search", {kw:S.kw, city:S.city, ids:S.ids});
+    var pl = J("plan", {kw:S.kw, type:S.jobType});
+    var ids = (pl && pl.ids && pl.ids.length) ? pl.ids : S.ids;
+    if (pl && pl.reason) { var ph=$("#planHint"); ph.style.display="block"; ph.textContent = pl.reason; }
+    J("search", {kw:S.kw, city:S.city, ids:ids});
   });
   $("#poolSeg").querySelectorAll("button").forEach(function(b){
     b.onclick = function(){
@@ -460,7 +485,7 @@ function init(){
     S.minK = parseInt($("#mMinK").value||"0",10)||0;
     S.exclude = $("#mEx").value;
     S.greet = $("#mGreet").value;
-    J("saveSettings", {kw:$("#kw").value.trim(), city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh});
+    J("saveSettings", {kw:$("#kw").value.trim(), city:S.city, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh, jobType:S.jobType});
     $("#city").value = S.city;
     toast("已保存");
   });
@@ -474,6 +499,12 @@ function init(){
     if (!confirm("清空岗位池？收藏和已投记录也会一起清掉。")) return;
     J("clear");
     refreshPool(); toast("已清空");
+  });
+  on("mPurge", "onclick", function(){
+    var kw = ($("#kw").value||"").trim();
+    if (!kw) { toast("先在上面填岗位关键词"); return; }
+    var r = J("purge", {kw: kw});
+    refreshPool(); toast("已清理 " + (r.removed||0) + " 条不相关岗位");
   });
   on("mShare", "onclick", function(){
     var arr = J("list",{status:-1,kw:"",sort:"score"})||[];

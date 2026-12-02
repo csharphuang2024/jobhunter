@@ -199,6 +199,8 @@ class MainActivity : Activity() {
                     .put("countNew", engine.store.countNew())
                     .toString()
 
+                "plan" -> engine.plan(a.optString("kw"), a.optString("type", "auto")).toString()
+
                 "search" -> {
                     val ids = ArrayList<String>()
                     val arr = a.optJSONArray("ids")
@@ -225,6 +227,10 @@ class MainActivity : Activity() {
                 "open" -> { openBrowser(a.optString("url")); ok() }
                 "browse" -> { openBrowser(a.optString("url")); ok() }
                 "collect" -> { collectPage(); ok() }
+                "purge" -> {
+                    val n = engine.purge(a.optString("kw", engine.settings().optString("kw")))
+                    JSONObject().put("ok", true).put("removed", n).toString()
+                }
                 "copy" -> { copy(a.optString("text")); ok() }
                 "share" -> { shareText(a.optString("text")); ok() }
                 "settings" -> engine.settings().toString()
@@ -272,7 +278,8 @@ class MainActivity : Activity() {
 
     private fun collectPage() {
         val w = if (browserShown) browser else ui
-        engine.extractFrom(w) { n ->
+        val kw = engine.settings().optString("kw", "")
+        engine.extractFrom(w, kw) { n ->
             val msg = if (n > 0) "已采集 $n 个新岗位" else "本页没有解析到岗位，可滚动加载后再试"
             main.post { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
         }

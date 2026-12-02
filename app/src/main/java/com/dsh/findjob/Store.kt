@@ -94,6 +94,10 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         writableDatabase.execSQL("UPDATE jobs SET note=? WHERE id=?", arrayOf(note, id))
     }
 
+    fun delete(id: String) {
+        writableDatabase.execSQL("DELETE FROM jobs WHERE id=?", arrayOf(id))
+    }
+
     fun clear() {
         writableDatabase.execSQL("DELETE FROM jobs")
     }
