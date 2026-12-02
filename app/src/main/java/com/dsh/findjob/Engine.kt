@@ -291,6 +291,18 @@ class Engine(private val ctx: Context) {
         } catch (e: Exception) {}
     }
 
+    /** 监听页面自己的 XHR/fetch 响应，直接拿平台返回的 JSON（绕过混淆的 DOM） */
+    private val HOOK_JS =
+        "(function(){if(window.__dshHooked)return 'already';window.__dshHooked=1;window.__dshResp=[];" +
+        "function keep(u,t){try{if(!/joblist|search|geek|position|jobs/i.test(u||''))return;" +
+        "if(typeof t!=='string'||t.length<80)return;if(t.charAt(0)!=='{'&&t.charAt(0)!=='[')return;" +
+        "window.__dshResp.push({u:u,t:t.slice(0,400000)})}catch(e){}}" +
+        "var of=window.fetch;if(of){window.fetch=function(){var args=arguments;return of.apply(this,args).then(function(r){try{var u=(r&&r.url)||'';r.clone().text().then(function(t){keep(u,t)}).catch(function(){})}catch(e){}return r})}}" +
+        "var XO=window.XMLHttpRequest&&XMLHttpRequest.prototype.open,XS=window.XMLHttpRequest&&XMLHttpRequest.prototype.send;" +
+        "if(XO&&XS){XMLHttpRequest.prototype.open=function(m,u){this.__u=u;return XO.apply(this,arguments)};" +
+        "XMLHttpRequest.prototype.send=function(){var x=this;try{x.addEventListener('load',function(){keep(x.__u,x.responseText)})}catch(e){}return XS.apply(this,arguments)}}" +
+        "return 'hooked'})()"
+
     private val RESULT_JS =
         "(function(){" +
         "var a=document.querySelectorAll('a[href*=job_detail],a[href*=/job/],a[href*=/position/],a[href*=/jobs/],a[href*=zhiwei]').length;" +
@@ -390,6 +402,9 @@ class Engine(private val ctx: Context) {
                 timeoutRunnable = guard
                 main.postDelayed(guard, timeoutMs)
                 w.webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView?, url2: String?, favicon: android.graphics.Bitmap?) {
+                        try { view?.evaluateJavascript(HOOK_JS, null) } catch (e: Exception) {}
+                    }
                     override fun onPageFinished(view: WebView?, url2: String?) {
                         if (doneFlag) return
                         main.postDelayed({ probeReady(w, 0) }, 1200)
@@ -471,27 +486,64 @@ class Engine(private val ctx: Context) {
         try {
             w.evaluateJavascript("(function(){var __r=" + extractor + ";return __r;})()") { raw ->
                 if (doneFlag) return@evaluateJavascript
-                val body = decodeJs(raw)
-                run {
-                    val o = parse(body)
-                    val arr = o.optJSONArray("items") ?: JSONArray()
-                    val sample = if (arr.length() > 0) arr.optJSONObject(0)?.optString("t") ?: "" else ""
-                    dbg("EXTRACT n=" + arr.length() + " first=" + sample + " diag=" + o.optJSONObject("diag") + " blocked=" + o.optBoolean("blocked"))
-                }
-                if (body.contains("\"items\":[]") && !retried) {
-                    retried = true
-                    main.postDelayed({ extractNow(w) }, 2200)
-                } else {
-                    doneFlag = true
-                    timeoutRunnable?.let { main.removeCallbacks(it) }
-                    val cb = pendingCb
-                    pendingCb = null
-                    cb?.invoke(body)
+                val domBody = decodeJs(raw)
+                try {
+                    w.evaluateJavascript("(function(){return JSON.stringify(window.__dshResp||[])})()") { rawResp ->
+                        finishExtract(w, domBody, rawResp)
+                    }
+                } catch (e: Exception) {
+                    finishExtract(w, domBody, null)
                 }
             }
         } catch (e: Exception) {
             failCrawl()
         }
+    }
+
+    /** DOM 结果 + 页面自己接口返回的 JSON 合并后收尾 */
+    private fun finishExtract(w: WebView, domBody: String, rawResp: String?) {
+        if (doneFlag) return
+        val host = try { android.net.Uri.parse(web?.url ?: "").host ?: "" } catch (e: Exception) { "" }
+        val chId = when {
+            host.contains("zhipin") -> "zhipin"
+            host.contains("zhaopin") -> "zhaopin"
+            host.contains("51job") -> "51job"
+            host.contains("lagou") -> "lagou"
+            else -> ""
+        }
+        val merged = parse(domBody)
+        val arr = merged.optJSONArray("items") ?: JSONArray()
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            seen.add(o.optString("t") + "|" + o.optString("c"))
+        }
+        var apiHits = 0
+        if (chId.isNotEmpty() && !rawResp.isNullOrBlank() && rawResp != "null") {
+            val list = try { JSONArray(JSONTokener(rawResp).nextValue() as String) } catch (e: Exception) { JSONArray() }
+            for (i in 0 until list.length()) {
+                val it = list.optJSONObject(i) ?: continue
+                val text = it.optString("t")
+                if (text.isBlank()) continue
+                parseApi(chId, text).forEach { j ->
+                    val key = j.optString("t") + "|" + j.optString("c")
+                    if (seen.add(key)) { arr.put(j); apiHits++ }
+                }
+            }
+            merged.put("items", arr)
+        }
+        dbg("EXTRACT n=" + arr.length() + " apiHits=" + apiHits + " first=" + (arr.optJSONObject(0)?.optString("t") ?: "") +
+            " diag=" + merged.optJSONObject("diag"))
+        if (arr.length() == 0 && !retried) {
+            retried = true
+            main.postDelayed({ extractNow(w) }, 2200)
+            return
+        }
+        doneFlag = true
+        timeoutRunnable?.let { main.removeCallbacks(it) }
+        val cb = pendingCb
+        pendingCb = null
+        cb?.invoke(merged.toString())
     }
 
     private fun decodeJs(raw: String?): String {
