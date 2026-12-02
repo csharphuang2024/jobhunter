@@ -85,7 +85,8 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
         <div><label class="lb">岗位关键词</label><input id="kw" placeholder="如 Android / 会计 / 护士"></div>
       </div>
       <div class="row" style="gap:8px">
-        <select id="city" style="flex:1"></select>
+        <input type="hidden" id="city">
+        <button class="ghost" id="cityPick" style="flex:1;min-width:0;text-align:left;justify-content:space-between">北京 <span style="color:#9aa4b2">▾</span></button>
         <button class="pri" id="go" style="flex:0 0 auto;min-width:108px">开始搜索</button>
       </div>
       <div style="margin-top:10px"><label class="lb">岗位类型（自动=按关键词判断）</label>
@@ -134,7 +135,9 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
   <section class="page" id="p-me">
     <div class="card">
       <h3>筛选偏好</h3>
-      <div class="kv"><div><label class="lb">默认城市</label><select id="mCity"></select></div>
+      <div class="kv"><div><label class="lb">默认城市</label>
+        <input type="hidden" id="mCity">
+        <button class="ghost" id="mCityPick" style="width:100%;text-align:left;justify-content:space-between">北京 <span style="color:#9aa4b2">▾</span></button></div>
         <div><label class="lb">最低薪资（K）</label><input id="mMinK" type="number" placeholder="0 表示不限"></div></div>
       <label class="lb">排除词（逗号分隔）</label>
       <input id="mEx" placeholder="外包,中介,劳务派遣,猎头,保险,贷款">
@@ -171,6 +174,15 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
   <a data-p="p-me"><b>☺</b>我的</a>
 </nav>
 <div class="toast" id="toast"></div>
+
+<div id="cityModal" style="display:none;position:fixed;inset:0;z-index:60;background:rgba(15,18,22,.45)">
+  <div style="position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;padding:14px 14px 22px;max-height:72vh;display:flex;flex-direction:column">
+    <div class="row" style="margin-bottom:10px"><b style="font-size:15px">选择城市</b><span style="flex:1"></span>
+      <button class="sm ghost" id="cityClose">关闭</button></div>
+    <input id="citySearch" placeholder="输入城市名或拼音，如 北京 / bj">
+    <div id="cityGrid" style="overflow:auto;margin-top:10px;display:flex;flex-wrap:wrap;gap:8px"></div>
+  </div>
+</div>
 
 <script>
 function dlog(s){ try { if (window.JH && window.JH.diag) window.JH.diag(String(s)); } catch(e){} }
@@ -256,13 +268,48 @@ function bootInner(){
   refreshPool();
   dlog("boot: ok channels=" + S.channels.length + " cities=" + (S.cities||[]).length);
 }
+var CITY_PY = {北京:"bj beijing",上海:"sh shanghai",广州:"gz guangzhou",深圳:"sz shenzhen",杭州:"hz hangzhou",
+成都:"cd chengdu",南京:"nj nanjing",武汉:"wh wuhan",西安:"xa xian",苏州:"su suzhou",天津:"tj tianjin",
+重庆:"cq chongqing",长沙:"cs changsha",郑州:"zz zhengzhou",合肥:"hf hefei",厦门:"xm xiamen",青岛:"qd qingdao",
+济南:"jn jinan",福州:"fz fuzhou",东莞:"dg dongguan",佛山:"fs foshan",宁波:"nb ningbo",无锡:"wx wuxi",
+珠海:"zh zhuhai",沈阳:"sy shenyang",大连:"dl dalian",昆明:"km kunming",南昌:"nc nanchang",贵阳:"gy guiyang",
+南宁:"nn nanning",石家庄:"sjz shijiazhuang",太原:"ty taiyuan",哈尔滨:"heb haerbin",长春:"cc changchun",
+兰州:"lz lanzhou",海口:"hk haikou",乌鲁木齐:"wlmq wulumuqi",全国:"qg quanguo"};
+
+function cityLabel(){ return S.city || "北京" }
 function fillCities(){
-  var sel = $("#city"), m = $("#mCity");
-  sel.innerHTML=""; m.innerHTML="";
+  $("#city").value = cityLabel(); $("#mCity").value = cityLabel();
+  $("#cityPick").innerHTML = Q(cityLabel()) + ' <span style="color:#9aa4b2">▾</span>';
+  $("#mCityPick").innerHTML = Q(cityLabel()) + ' <span style="color:#9aa4b2">▾</span>';
+}
+function renderCityGrid(filter){
+  var f = (filter||"").trim().toLowerCase();
+  var box = $("#cityGrid"); box.innerHTML="";
   (S.cities||[]).forEach(function(c){
-    sel.insertAdjacentHTML("beforeend", '<option value="'+Q(c)+'" '+(c===S.city?"selected":"")+'>'+Q(c)+'</option>');
-    m.insertAdjacentHTML("beforeend", '<option value="'+Q(c)+'" '+(c===S.city?"selected":"")+'>'+Q(c)+'</option>');
+    var py = CITY_PY[c] || "";
+    if (f && c.toLowerCase().indexOf(f) < 0 && py.indexOf(f) < 0) return;
+    var on = (c === S.city);
+    box.insertAdjacentHTML("beforeend", '<button class="chip '+(on?"on":"")+'" data-c="'+Q(c)+'">'+Q(c)+'</button>');
   });
+  if (!box.children.length) box.innerHTML = '<div class="hint">没找到，当前支持 '+((S.cities||[]).length)+' 个城市</div>';
+  box.querySelectorAll(".chip").forEach(function(b){
+    b.onclick = function(){ pickCity(b.dataset.c); };
+  });
+}
+function openCityPicker(){
+  $("#cityModal").style.display = "block";
+  $("#citySearch").value = "";
+  renderCityGrid("");
+  setTimeout(function(){ try{ $("#citySearch").focus() }catch(e){} }, 120);
+}
+function pickCity(c){
+  S.city = c;
+  $("#city").value = c; $("#mCity").value = c;
+  $("#cityPick").innerHTML = Q(c) + ' <span style="color:#9aa4b2">▾</span>';
+  $("#mCityPick").innerHTML = Q(c) + ' <span style="color:#9aa4b2">▾</span>';
+  $("#cityModal").style.display = "none";
+  J("saveSettings", {kw:$("#kw").value.trim(), city:c, minK:S.minK, exclude:S.exclude, greet:S.greet, autoRefresh:S.autoRefresh, jobType:S.jobType});
+  if (lastSummary) toast("已切换到 " + c + "，重新搜索即可");
 }
 function renderTypeChips(){
   var box = $("#typeChips"); box.innerHTML="";
@@ -531,7 +578,7 @@ function init(){
     renderChannels(); toast("渠道已添加");
   });
   on("mSave", "onclick", function(){
-    S.city = $("#mCity").value;
+    S.city = $("#mCity").value || S.city;
     S.minK = parseInt($("#mMinK").value||"0",10)||0;
     S.exclude = $("#mEx").value;
     S.greet = $("#mGreet").value;
