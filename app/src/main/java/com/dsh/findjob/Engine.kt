@@ -418,7 +418,7 @@ class Engine(private val ctx: Context) {
             "zhaopin" -> listOf(
                 "https://fe-api.zhaopin.com/c/i/sou?start=0&pageSize=90&cityId=" + city.jl + "&kw=" + kw + "&kt=3"
             )
-            "51job" -> (1..2).map {
+            "51job" -> (1..3).map {
                 "https://we.51job.com/api/job/search-pc?keyword=" + kw + "&jobArea=" + city.area +
                     "&pageNum=" + it + "&pageSize=20&searchType=2"
             }
@@ -532,9 +532,10 @@ class Engine(private val ctx: Context) {
         val toks = tokens(kw)
         if (toks.isEmpty()) return true
         val t = title.lowercase(Locale.getDefault())
-        val c = company.lowercase(Locale.getDefault())
         val s = snippet.lowercase(Locale.getDefault())
-        return toks.any { t.contains(it) || s.contains(it) || c.contains(it) }
+        if (toks.any { t.contains(it) }) return true
+        val looksLikeJob = Regex("(工程师|开发|程序员|技师|专员|助理|经理|主管|顾问|运营|设计|分析|会计|护士|司机|保安|店员|客服|销售|文员|老师|医师|药师|编辑|策划)")
+        return toks.any { s.contains(it) } && looksLikeJob.containsMatchIn(title)
     }
 
     private fun scoreOf(title: String, company: String, snippet: String, salary: String, keyword: String): Int {
