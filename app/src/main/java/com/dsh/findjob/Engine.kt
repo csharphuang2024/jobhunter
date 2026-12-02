@@ -406,6 +406,115 @@ class Engine(private val ctx: Context) {
         return try { JSONObject(raw) } catch (e: Exception) { JSONObject() }
     }
 
+    // ---------------- 站点搜索接口（在页面内 fetch，带登录 Cookie） ----------------
+    private fun apiUrls(ch: Channel, keyword: String, city: CityRow): List<String>? {
+        val kw = try { URLEncoder.encode(keyword, "UTF-8") } catch (e: Exception) { keyword }
+        val lagouCity = try { URLEncoder.encode(city.name, "UTF-8") } catch (e: Exception) { city.name }
+        return when (ch.id) {
+            "zhipin" -> (1..3).map {
+                "https://www.zhipin.com/wapi/zpgeek/search/joblist.json?scene=1&query=" + kw +
+                    "&city=" + city.zhipin + "&page=" + it + "&pageSize=30"
+            }
+            "zhaopin" -> listOf(
+                "https://fe-api.zhaopin.com/c/i/sou?start=0&pageSize=90&cityId=" + city.jl + "&kw=" + kw + "&kt=3"
+            )
+            "51job" -> (1..2).map {
+                "https://we.51job.com/api/job/search-pc?keyword=" + kw + "&jobArea=" + city.area +
+                    "&pageNum=" + it + "&pageSize=20&searchType=2"
+            }
+            "lagou" -> listOf(
+                "https://www.lagou.com/wn/jobs/positionAjax.json?kd=" + kw + "&city=" + lagouCity + "&pn=1&first=false"
+            )
+            else -> null
+        }
+    }
+
+    private fun job(t: String, s: String, c: String, l: String, ex: String, ed: String, u: String, sn: String): JSONObject =
+        JSONObject().put("t", t).put("s", s).put("c", c).put("l", l).put("e", ex).put("ed", ed).put("u", u).put("sn", sn)
+
+    private fun parseApi(channelId: String, text: String): List<JSONObject> {
+        val out = ArrayList<JSONObject>()
+        if (text.isBlank() || text.startsWith("ERR:")) return out
+        val root = try { JSONObject(text) } catch (e: Exception) { return out }
+        when (channelId) {
+            "zhipin" -> {
+                val data = root.optJSONObject("zpData") ?: return out
+                val list = data.optJSONArray("jobList") ?: return out
+                for (i in 0 until list.length()) {
+                    val o = list.optJSONObject(i) ?: continue
+                    val id = o.optString("encryptJobId")
+                    val url = if (id.isNotEmpty()) "https://www.zhipin.com/job_detail/" + id + ".html" else ""
+                    out.add(job(o.optString("jobName"), o.optString("salaryDesc"), o.optString("brandName"),
+                        o.optString("cityName"), o.optString("experienceName"), o.optString("degreeName"),
+                        url, o.optString("jobLabels") + " " + o.optString("skills")))
+                }
+            }
+            "zhaopin" -> {
+                val data = root.optJSONObject("data") ?: return out
+                val list = data.optJSONArray("results") ?: return out
+                for (i in 0 until list.length()) {
+                    val o = list.optJSONObject(i) ?: continue
+                    out.add(job(o.optString("jobName"), o.optString("salary"), o.optString("companyName"),
+                        o.optJSONObject("city")?.optString("display") ?: "",
+                        o.optJSONObject("workingExp")?.optString("name") ?: "",
+                        o.optJSONObject("eduLevel")?.optString("name") ?: "",
+                        o.optString("positionURL"), o.optString("companyType") + " " + o.optString("welfare")))
+                }
+            }
+            "51job" -> {
+                val items = root.optJSONObject("resultbody")?.optJSONObject("job")?.optJSONArray("items") ?: return out
+                for (i in 0 until items.length()) {
+                    val o = items.optJSONObject(i) ?: continue
+                    val href = o.optString("jobHref").ifBlank { o.optString("jobDetailUrl") }
+                    out.add(job(o.optString("jobName"), o.optString("provideSalaryString"), o.optString("fullCompanyName"),
+                        o.optString("jobAreaString"), o.optString("workYearString"), o.optString("degreeString"),
+                        href, o.optString("jobTags") + " " + o.optString("issueDateString")))
+                }
+            }
+            "lagou" -> {
+                val list = root.optJSONObject("content")?.optJSONObject("positionResult")?.optJSONArray("result") ?: return out
+                for (i in 0 until list.length()) {
+                    val o = list.optJSONObject(i) ?: continue
+                    out.add(job(o.optString("positionName"), o.optString("salary"), o.optString("companyFullName"),
+                        o.optString("city"), o.optString("workYear"), o.optString("education"),
+                        "https://www.lagou.com/jobs/" + o.optString("positionId") + ".html",
+                        o.optString("industryField") + " " + o.optString("positionAdvantage")))
+                }
+            }
+        }
+        return out
+    }
+
+    /** 在刚加载完的页面里调站点接口，拿 JSON 文本后再解析 */
+    private fun apiFetch(w: WebView, ch: Channel, urls: List<String>, cb: (List<JSONObject>) -> Unit) {
+        val arr = JSONArray()
+        urls.forEach { arr.put(it) }
+        try {
+            w.evaluateJavascript("(function(){return window.__dshStart?window.__dshStart(" + arr.toString() + "):null})()", null)
+            var tries = 0
+            val poll = object : Runnable {
+                override fun run() {
+                    if (tries++ > 18) { cb(emptyList()); return }
+                    try {
+                        w.evaluateJavascript(
+                            "(function(){var s=window.__dshState;if(!s||!s.done)return null;return JSON.stringify(s.texts||[])})()"
+                        ) { raw ->
+                            if (raw == null || raw == "null") {
+                                main.postDelayed(this, 400)
+                            } else {
+                                val texts = try { JSONArray(JSONTokener(raw).nextValue() as String) } catch (e: Exception) { JSONArray() }
+                                val out = ArrayList<JSONObject>()
+                                for (i in 0 until texts.length()) out.addAll(parseApi(ch.id, texts.optString(i)))
+                                cb(out)
+                            }
+                        }
+                    } catch (e: Exception) { cb(emptyList()) }
+                }
+            }
+            main.postDelayed(poll, 700)
+        } catch (e: Exception) { cb(emptyList()) }
+    }
+
     // ---------------- relevance ----------------
     private fun tokens(keyword: String): List<String> {
         val base = keyword.lowercase(Locale.getDefault())
@@ -475,6 +584,25 @@ class Engine(private val ctx: Context) {
     }
 
     // ---------------- search ----------------
+    private fun commitItems(ch: Channel, items: List<JSONObject>, keyword: String): IntArray {
+        var added = 0
+        var dropped = 0
+        val seen = HashSet<String>()
+        items.forEach { it ->
+            val t = it.optString("t").trim()
+            if (t.isEmpty()) return@forEach
+            val key = t + "|" + it.optString("c")
+            if (!seen.add(key)) return@forEach
+            when (insertItem(t, it.optString("c"), it.optString("s"), it.optString("l"),
+                it.optString("e"), it.optString("ed"), ch.name, it.optString("u"),
+                it.optString("sn"), keyword)) {
+                1 -> added++
+                0 -> dropped++
+            }
+        }
+        return intArrayOf(added, dropped)
+    }
+
     fun search(keyword: String, cityName: String, ids: List<String>, done: (JSONObject) -> Unit = {}) {
         val myToken = ++searchToken
         val city = Cities.byName(cityName)
@@ -508,32 +636,36 @@ class Engine(private val ctx: Context) {
                 crawl(url) { raw ->
                     if (myToken != searchToken) return@crawl
                     val obj = parse(raw)
-                    val items = obj.optJSONArray("items") ?: JSONArray()
-                    var added = 0
-                    var dropped = 0
-                    for (k in 0 until items.length()) {
-                        val it = items.optJSONObject(k) ?: continue
-                        when (insertItem(
-                            it.optString("t").trim(), it.optString("c"), it.optString("s"), it.optString("l"),
-                            it.optString("e"), it.optString("ed"), ch.name, it.optString("u"),
-                            it.optString("sn"), keyword
-                        )) {
-                            1 -> added++
-                            0 -> dropped++
-                        }
+                    val dom = obj.optJSONArray("items") ?: JSONArray()
+                    val domList = ArrayList<JSONObject>()
+                    for (k in 0 until dom.length()) dom.optJSONObject(k)?.let { domList.add(it) }
+
+                    val commit: (List<JSONObject>) -> Unit = { apiList ->
+                        val all = ArrayList<JSONObject>(domList)
+                        all.addAll(apiList)
+                        val r = commitItems(ch, all, keyword)
+                        if (all.isNotEmpty()) okChannels++
+                        filtered += r[1]
+                        newCount += r[0]
+                        total += all.size
+                        per.put(ch.id, r[0])
+                        event?.invoke(
+                            "channel",
+                            JSONObject().put("id", ch.id).put("name", ch.name).put("count", r[0])
+                                .put("found", all.size).put("dom", domList.size).put("api", apiList.size)
+                                .put("dropped", r[1])
+                                .put("blocked", obj.optBoolean("blocked"))
+                                .put("login", obj.optBoolean("needLogin")).put("url", url).toString()
+                        )
+                        main.postDelayed({ step(i + 1) }, 200)
                     }
-                    if (items.length() > 0) okChannels++
-                    filtered += dropped
-                    newCount += added
-                    per.put(ch.id, added)
-                    event?.invoke(
-                        "channel",
-                        JSONObject().put("id", ch.id).put("name", ch.name).put("count", added)
-                            .put("found", items.length()).put("dropped", dropped)
-                            .put("blocked", obj.optBoolean("blocked"))
-                            .put("login", obj.optBoolean("needLogin")).put("url", url).toString()
-                    )
-                    main.postDelayed({ step(i + 1) }, 250)
+
+                    val urls = apiUrls(ch, keyword, city)
+                    if (urls != null && urls.isNotEmpty()) {
+                        apiFetch(ensureWeb(), ch, urls) { apiList -> commit(apiList) }
+                    } else {
+                        commit(emptyList())
+                    }
                 }
             }
             step(0)

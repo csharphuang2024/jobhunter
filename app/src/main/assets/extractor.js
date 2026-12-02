@@ -153,7 +153,7 @@
       var k = (it.t + '|' + it.c).replace(/\s/g, '');
       if (seen[k]) continue;
       seen[k] = 1; out.push(it);
-      if (out.length >= 80) break;
+      if (out.length >= 150) break;
     }
     return out;
   }
@@ -243,3 +243,23 @@
   res.count = res.items.length;
   return JSON.stringify(res);
 })();
+
+/* 由宿主页内调用各站自己的搜索接口，带上页面 Cookie，拿到 JSON 文本 */
+window.__dshStart = function (urls) {
+  window.__dshState = { done: false, texts: [], err: null };
+  if (!urls || !urls.length) { window.__dshState = { done: true, texts: [], err: "no-url" }; return "none"; }
+  try {
+    Promise.all(urls.map(function (u) {
+      return fetch(u, { credentials: "include", headers: { "Accept": "application/json, text/plain, */*" }, cache: "no-store" })
+        .then(function (r) { return r.text(); })
+        .catch(function (e) { return "ERR:" + e; });
+    })).then(function (ts) {
+      window.__dshState = { done: true, texts: ts, err: null };
+    }).catch(function (e) {
+      window.__dshState = { done: true, texts: [], err: String(e) };
+    });
+  } catch (e) {
+    window.__dshState = { done: true, texts: [], err: String(e) };
+  }
+  return "started";
+};
