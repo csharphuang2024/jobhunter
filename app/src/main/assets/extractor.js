@@ -177,9 +177,16 @@
       if (!looksJob) continue;
       var at = clean(oneLine(a));
       if (at.length > 120) continue;
-      var card = a.closest('li,article,section,[class*="card"],[class*="item"],[class*="job"]') || a.parentElement;
-      var guard = 0;
-      while (card && guard < 4 && txt(card).length > 300 && card.parentElement) { card = card.parentElement; guard++; }
+      // 从链接自身向上找：文本量 20~420 且能容纳标题/公司/城市的最小容器
+      var card = a, best = null;
+      for (var d = 0; d < 6 && card; d++) {
+        var tl = txt(card).length;
+        if (tl >= 20 && tl <= 420) { best = card; break; }
+        if (tl > 420) break;
+        card = card.parentElement;
+      }
+      if (!best) continue;
+      card = best;
       var it2 = build(card || a, a, cfg);
       if (it2) { if (!it2.t) it2.t = at || clean(txt(card)); items.push(it2); }
     }
