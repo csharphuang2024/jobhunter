@@ -49,10 +49,11 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         return isNew
     }
 
-    fun query(status: Int, keyword: String, sort: String, limit: Int = 400): JSONArray {
+    fun query(status: Int, keyword: String, sort: String, source: String = "", limit: Int = 400): JSONArray {
         val sb = StringBuilder("SELECT * FROM jobs WHERE 1=1")
         val args = ArrayList<String>()
         if (status >= 0) { sb.append(" AND status=?"); args.add(status.toString()) }
+        if (source.isNotBlank()) { sb.append(" AND source=?"); args.add(source) }
         if (keyword.isNotBlank()) {
             sb.append(" AND (title LIKE ? OR company LIKE ? OR snippet LIKE ?)")
             val q = "%$keyword%"
@@ -96,6 +97,14 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
 
     fun delete(id: String) {
         writableDatabase.execSQL("DELETE FROM jobs WHERE id=?", arrayOf(id))
+    }
+
+    fun sources(): org.json.JSONObject {
+        val out = org.json.JSONObject()
+        readableDatabase.rawQuery("SELECT source, COUNT(*) FROM jobs GROUP BY source ORDER BY COUNT(*) DESC", null).use { c ->
+            while (c.moveToNext()) out.put(c.getString(0) ?: "", c.getInt(1))
+        }
+        return out
     }
 
     fun clear() {

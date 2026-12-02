@@ -539,8 +539,6 @@ class Engine(private val ctx: Context) {
         val t = norm(title)
         val s = norm(snippet)
         if (toks.any { t.contains(norm(it)) }) return true
-        // 摘要太短（通常只是福利标签）时不足以证明相关，必须标题命中
-        if (snippet.trim().length < 60) return false
         val looksLikeJob = Regex("(工程师|开发|程序员|技师|专员|助理|经理|主管|顾问|运营|设计|分析|会计|护士|司机|保安|店员|客服|销售|文员|老师|医师|药师|编辑|策划)")
         return toks.any { s.contains(norm(it)) } && looksLikeJob.containsMatchIn(title)
     }
@@ -593,6 +591,8 @@ class Engine(private val ctx: Context) {
         val fresh = store.upsert(id, title, company, salary, city, exp, edu, source, url, snippet, score, System.currentTimeMillis())
         return if (fresh) 1 else 2
     }
+
+    fun sourcesJson(): JSONObject = store.sources()
 
     // ---------------- search ----------------
     private fun commitItems(ch: Channel, items: List<JSONObject>, keyword: String): IntArray {

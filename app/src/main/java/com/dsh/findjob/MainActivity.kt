@@ -210,8 +210,11 @@ class MainActivity : Activity() {
                 }
 
                 "list" -> engine.store.query(
-                    a.optInt("status", -1), a.optString("kw"), a.optString("sort", "score")
+                    a.optInt("status", -1), a.optString("kw"), a.optString("sort", "score"),
+                    a.optString("source", "")
                 ).toString()
+
+                "sources" -> engine.sourcesJson().toString()
 
                 "act" -> {
                     val id = a.optString("id")

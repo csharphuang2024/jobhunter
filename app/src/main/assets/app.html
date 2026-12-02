@@ -102,6 +102,7 @@ label.lb{display:block;font-size:12.5px;color:#5a636f;margin:0 2px 5px;font-weig
       <button data-s="-1">全部</button><button data-s="0">新</button><button data-s="1">收藏</button>
       <button data-s="2">已投</button><button data-s="3">忽略</button>
     </div>
+    <div class="chips" id="poolSrcChips" style="margin:0 0 8px"></div>
     <div class="row" style="margin-bottom:10px;gap:8px">
       <input id="poolKw" placeholder="在岗位池里搜索" style="flex:1">
       <select id="poolSort" style="flex:0 0 96px"><option value="score">按匹配</option><option value="time">按时间</option></select>
@@ -182,7 +183,7 @@ function showErr(t){
 }
 window.onerror = function(mm, src, l, c){ dlog("JSERR " + mm + " @" + l + ":" + c); showErr(mm); return false; };
 dlog("start JH=" + (typeof window.JH) + " proto=" + (window.JH ? typeof window.JH.api : "n/a"));
-var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:""};
+var S = {kw:"", city:"北京", minK:0, exclude:"", greet:"", autoRefresh:false, jobType:"auto", cities:["北京"], channels:[], ids:[], status:-1, sort:"score", poolKw:"", poolSource:""};
 var LOGIN_URLS = {
   zhipin: "https://www.zhipin.com/web/user/?ka=header-login",
   zhaopin: "https://passport.zhaopin.com/login",
@@ -384,8 +385,22 @@ function onCollect(d){
   toast(d.found? ("解析到 "+d.found+" 条，入库 "+d.count) : "本页没有解析到岗位");
   refreshPool();
 }
+function renderPoolSources(){
+  var box = $("#poolSrcChips"); if(!box) return;
+  var src = J("sources") || {};
+  var keys = Object.keys(src);
+  var total = 0; keys.forEach(function(k){ total += src[k] });
+  box.innerHTML = '<button class="chip '+(S.poolSource===""?"on":"")+'" data-src="">全部 '+total+'</button>';
+  keys.forEach(function(k){
+    box.insertAdjacentHTML("beforeend", '<button class="chip '+(S.poolSource===k?"on":"")+'" data-src="'+Q(k)+'">'+Q(k)+' '+src[k]+'</button>');
+  });
+  box.querySelectorAll(".chip").forEach(function(b){
+    b.onclick = function(){ S.poolSource = b.dataset.src || ""; refreshPool(); };
+  });
+}
 function refreshPool(){
-  var q = {status:S.status, kw:$("#poolKw").value||"", sort:$("#poolSort").value||"score"};
+  renderPoolSources();
+  var q = {status:S.status, kw:$("#poolKw").value||"", sort:$("#poolSort").value||"score", source:S.poolSource};
   var arr = J("list", q);
   curJobs = Array.isArray(arr) ? arr : [];
   var box = $("#poolList");
