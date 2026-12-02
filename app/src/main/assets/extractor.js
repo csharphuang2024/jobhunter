@@ -100,6 +100,22 @@
       var lt = clean(oneLine(linkEl));
       if (lt.length >= 3 && lt.length <= 40 && !BTN_RE.test(lt) && !SAL.test(lt)) title = lt;
     }
+    // BOSS 这类站点类名是哈希的：取字号最大的叶子文本作为标题
+    if (!title) {
+      var cands = card.querySelectorAll("*");
+      var bestT = "", bestSize = 0;
+      for (var bi = 0; bi < cands.length && bi < 300; bi++) {
+        var be = cands[bi];
+        if (be.children && be.children.length) continue;
+        var bt = clean(oneLine(be));
+        if (bt.length < 3 || bt.length > 40) continue;
+        if (CITY.test(bt) || SAL.test(bt) || BTN_RE.test(bt)) continue;
+        var bfs = 0;
+        try { bfs = parseFloat(getComputedStyle(be).fontSize) || 0; } catch (e) {}
+        if (bfs > bestSize) { bestSize = bfs; bestT = bt; }
+      }
+      if (bestT) title = bestT;
+    }
     if (!title) {
       for (var i = 0; i < lines.length; i++) {
         var cand = clean(lines[i]);
