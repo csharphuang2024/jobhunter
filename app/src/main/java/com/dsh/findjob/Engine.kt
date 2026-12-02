@@ -305,11 +305,13 @@ class Engine(private val ctx: Context) {
 
     private val RESULT_JS =
         "(function(){" +
-        "var a=document.querySelectorAll('a[href*=job_detail],a[href*=/job/],a[href*=/position/],a[href*=/jobs/],a[href*=zhiwei]').length;" +
+        "var u=location.href;if(!/query=|kw=|\\/sou\\/|\\/search|\\/jobs\\/|position/.test(u))return 0;" +
+        "var a=document.querySelectorAll('a[href*=job_detail],a[href*=/position/],a[href*=/jobs/],a[href*=zhiwei]').length;" +
         "var c=document.querySelectorAll('.job-card,.job-card-wrapper,[class*=job-card],[class*=position-card],.joblist-box__item,.itemlist li').length;" +
         "var t=(document.body&&document.body.innerText)||'';" +
         "var s=/(\\d{1,2}(?:\\.\\d)?\\s*[-~—至]\\s*\\d{1,2}(?:\\.\\d)?\\s*[kK]|\\d{3,6}\\s*元|面议)/.test(t)?1:0;" +
-        "return (a+c>=5||(s&&t.length>400))?1:0})()"
+        "return (a+c>=5||(s&&t.length>600))?1:0})()"
+
 
     private val DEBUG_JS =
         "(function(){var b=document.body||{};var t=(b.innerText||'');" +
