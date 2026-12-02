@@ -786,17 +786,27 @@ class Engine(private val ctx: Context) {
         return if (fresh) 1 else 2
     }
 
-    /** 把当前页面 HTML 存到 files/page_dump.html，用于按真实 DOM 写解析 */
+    /** 导出页面结构摘要（类名直方图 + 前几个岗位链接的祖先 HTML），用于按真实 DOM 写解析 */
     fun dumpPage(w: WebView, cb: (Int) -> Unit = {}) {
+        val js = "(function(){" +
+            "var out={u:location.href,t:document.title||'',items:[]};" +
+            "var cls={};var all=document.querySelectorAll('*');" +
+            "for(var i=0;i<all.length&&i<4000;i++){var c=(all[i].className||'').toString();if(c&&c.length<60){cls[c]=(cls[c]||0)+1}}" +
+            "out.cls=Object.keys(cls).sort(function(a,b){return cls[b]-cls[a]}).slice(0,40).map(function(k){return k+'x'+cls[k]});" +
+            "var js_re=/job_detail|\\/job\\/|position|jobs/;" +
+            "var as=[].slice.call(document.querySelectorAll('a[href]')).filter(function(a){return js_re.test(a.getAttribute('href')||'')});" +
+            "out.anchors=as.length;" +
+            "as.slice(0,3).forEach(function(a){" +
+            "  var p=a;for(var d=0;d<4&&p&&(p.innerText||'').length<30;d++)p=p.parentElement;" +
+            "  out.items.push({href:(a.getAttribute('href')||'').slice(0,120),aText:(a.innerText||'').slice(0,60),up:(p?p.tagName+'.'+(p.className||''):'') ,upHtml:p?p.outerHTML.slice(0,900):''})" +
+            "});" +
+            "return JSON.stringify(out)})()";
         main.post {
             try {
-                w.evaluateJavascript("(function(){try{return document.documentElement.outerHTML}catch(e){return ''}})()") { raw ->
-                    val html = try {
-                        (JSONTokener(raw ?: "").nextValue() as? String) ?: ""
-                    } catch (e: Exception) { "" }
-                    val f = java.io.File(ctx.filesDir, "page_dump.html")
-                    try { f.writeText(html.take(900000)) } catch (e: Exception) {}
-                    cb(html.length)
+                w.evaluateJavascript(js) { raw ->
+                    val text = try { (JSONTokener(raw ?: "").nextValue() as? String) ?: "{}" } catch (e: Exception) { "{}" }
+                    try { java.io.File(ctx.filesDir, "page_dump.json").writeText(text) } catch (e: Exception) {}
+                    cb(text.length)
                 }
             } catch (e: Exception) { cb(0) }
         }
