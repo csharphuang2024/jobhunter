@@ -293,7 +293,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         t = t.replace(Regex("(?i)(北京|上海|广州|深圳|杭州|成都|南京|武汉|西安|苏州|天津|重庆|长沙|郑州|合肥|厦门|青岛|济南|福州|东莞|佛山|宁波|无锡|珠海|沈阳|大连|昆明|南昌|贵阳|南宁|石家庄|太原|哈尔滨|长春|兰州|海口|全国)"), " ")
         t = t.replace(Regex("[0-9]{1,2}\\s*-\\s*[0-9]{1,2}\\s*[kK千万].*"), " ")
         t = t.replace(Regex("(急招|急聘|高薪|诚聘|双休|包吃住|双休|五险一金|校招|社招|实习|兼职|全职|[0-9]{4}届?[0-9]{0,4})"), " ")
-        t = t.replace(Regex("\\s+"), " ").trim()
+        t = t.replace(Regex("\\s+"), "").trim()
         return t
     }
 
