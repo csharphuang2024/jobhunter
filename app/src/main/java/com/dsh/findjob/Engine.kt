@@ -283,6 +283,22 @@ class Engine(private val ctx: Context) {
 
     // ---------------- crawling ----------------
     @SuppressLint("SetJavaScriptEnabled")
+    private fun dbg(msg: String) {
+        try {
+            val f = java.io.File(ctx.filesDir, "crawl.txt")
+            if (f.length() > 200_000) f.delete()
+            f.appendText(msg + "\n")
+        } catch (e: Exception) {}
+    }
+
+    private val DEBUG_JS =
+        "(function(){var b=document.body||{};var t=(b.innerText||'');" +
+        "var a=document.querySelectorAll('a[href]');var jd=document.querySelectorAll('a[href*=\\\"job_detail\\\"],a[href*=\\\"/job/\\\"]').length;" +
+        "var c1=document.querySelectorAll('.job-card-wrapper,.job-card,[class*=\\\"job-card\\\"]').length;" +
+        "var c2=document.querySelectorAll('.job-list li,.job-list-box li,ul li').length;" +
+        "return JSON.stringify({u:location.href,t:document.title||'',len:t.length,jd:jd,c1:c1,c2:c2," +
+        "head:t.slice(0,160),login:/登录|验证码|人机验证|下载APP|安全验证/.test(t.slice(0,3000))})})()"
+
     private fun ensureWeb(): WebView {
         web?.let { return it }
         val w = WebView(ctx.applicationContext)
@@ -397,7 +413,12 @@ class Engine(private val ctx: Context) {
             w.evaluateJavascript(PROBE_JS) { raw ->
                 if (doneFlag) return@evaluateJavascript
                 val n = raw.trim('"').toDoubleOrNull()?.toInt() ?: 0
-                if (n >= 10000 || tries >= 10) scrollThenExtract(w)
+                if (n >= 10000 || tries >= 10) {
+                    try {
+                        w.evaluateJavascript(DEBUG_JS) { d -> dbg("PAGE " + (d ?: "")) }
+                    } catch (e: Exception) {}
+                    scrollThenExtract(w)
+                }
                 else main.postDelayed({ probeReady(w, tries + 1) }, 700)
             }
         } catch (e: Exception) {
