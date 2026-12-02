@@ -786,6 +786,22 @@ class Engine(private val ctx: Context) {
         return if (fresh) 1 else 2
     }
 
+    /** 把当前页面 HTML 存到 files/page_dump.html，用于按真实 DOM 写解析 */
+    fun dumpPage(w: WebView, cb: (Int) -> Unit = {}) {
+        main.post {
+            try {
+                w.evaluateJavascript("(function(){try{return document.documentElement.outerHTML}catch(e){return ''}})()") { raw ->
+                    val html = try {
+                        (JSONTokener(raw ?: "").nextValue() as? String) ?: ""
+                    } catch (e: Exception) { "" }
+                    val f = java.io.File(ctx.filesDir, "page_dump.html")
+                    try { f.writeText(html.take(900000)) } catch (e: Exception) {}
+                    cb(html.length)
+                }
+            } catch (e: Exception) { cb(0) }
+        }
+    }
+
     fun sourcesJson(): JSONObject = store.sources()
 
     // ---------------- search ----------------

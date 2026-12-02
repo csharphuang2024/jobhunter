@@ -224,6 +224,12 @@ class MainActivity : Activity() {
 
                 "sources" -> engine.sourcesJson().toString()
 
+                "dump" -> {
+                    val n = intArrayOf(0)
+                    engine.dumpPage(if (browserShown) browser else ui) { len -> n[0] = len }
+                    JSONObject().put("ok", true).toString()
+                }
+
                 "act" -> {
                     val id = a.optString("id")
                     when (a.optString("action")) {
