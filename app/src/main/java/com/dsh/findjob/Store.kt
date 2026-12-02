@@ -120,9 +120,12 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "pool.db", 
         writableDatabase.execSQL("DELETE FROM jobs WHERE id=?", arrayOf(id))
     }
 
-    fun sources(): org.json.JSONObject {
+    fun sources(queryKw: String = "", all: Boolean = true): org.json.JSONObject {
         val out = org.json.JSONObject()
-        readableDatabase.rawQuery("SELECT source, COUNT(*) FROM jobs GROUP BY source ORDER BY COUNT(*) DESC", null).use { c ->
+        val sql = if (all) "SELECT source, COUNT(*) FROM jobs GROUP BY source ORDER BY COUNT(*) DESC"
+        else "SELECT source, COUNT(*) FROM jobs WHERE query=? GROUP BY source ORDER BY COUNT(*) DESC"
+        val args = if (all) null else arrayOf(queryKw)
+        readableDatabase.rawQuery(sql, args).use { c ->
             while (c.moveToNext()) out.put(c.getString(0) ?: "", c.getInt(1))
         }
         return out

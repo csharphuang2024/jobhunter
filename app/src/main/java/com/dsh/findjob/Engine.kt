@@ -833,7 +833,8 @@ class Engine(private val ctx: Context) {
         }
     }
 
-    fun sourcesJson(): JSONObject = store.sources()
+    fun sourcesJson(keyword: String = "", all: Boolean = true): JSONObject =
+        store.sources(norm(keyword), all)
 
     /** 当前搜索 / 历史 的数量 */
     fun counts(keyword: String): JSONObject = JSONObject()

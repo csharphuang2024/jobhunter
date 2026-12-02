@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var browserShown = false
     private var evalWatcher: android.os.FileObserver? = null
+    private var resumeBtn: TextView? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +82,15 @@ class MainActivity : Activity() {
         bar.setPadding(dp(8), dp(6), dp(8), dp(6))
         bar.addView(barButton("← 返回") { hideBrowser() }, LinearLayout.LayoutParams(-2, -2))
         bar.addView(barButton("采集本页") { collectPage() }, LinearLayout.LayoutParams(-2, -2))
+        val rb = barButton("继续采集") {
+            engine.resumeSearch()
+            resumeBtn?.visibility = View.GONE
+            hideBrowser()                              // 回到采集首页，方便看进度
+            Toast.makeText(this, "已继续采集，进度显示在「找活」页", Toast.LENGTH_SHORT).show()
+        }
+        rb.visibility = View.GONE
+        resumeBtn = rb
+        bar.addView(rb, LinearLayout.LayoutParams(-2, -2))
         bar.addView(barButton("搜索并采集") { searchAndCollect() }, LinearLayout.LayoutParams(-2, -2))
         bar.addView(barButton("填搜索词") {
             val kw = engine.settings().optString("kw", "")
@@ -185,7 +195,8 @@ class MainActivity : Activity() {
         val url = o.optString("url")
         val name = o.optString("name")
         main.post {
-            Toast.makeText(this, name + " 需要验证，请在页面上完成（拖动/点击），完成后自动继续", Toast.LENGTH_LONG).show()
+            resumeBtn?.visibility = View.VISIBLE
+            Toast.makeText(this, name + " 可能需要验证：完成验证，或点顶部「继续采集」跳过", Toast.LENGTH_LONG).show()
             if (url.isNotBlank()) openBrowser(url)
             var tries = 0
             val poll = object : Runnable {
@@ -256,7 +267,7 @@ class MainActivity : Activity() {
 
                 "counts" -> engine.counts(a.optString("queryKw", "")).toString()
 
-                "sources" -> engine.sourcesJson().toString()
+                "sources" -> engine.sourcesJson(a.optString("queryKw", ""), a.optBoolean("all", true)).toString()
 
                 "dump" -> {
                     val n = intArrayOf(0)

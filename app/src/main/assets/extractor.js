@@ -297,13 +297,18 @@
     }
   }
 
-  var blockedMark = /(验证码|安全验证|滑动验证|请完成验证|访问过于频繁|人机验证|geetest|captcha|当前访问异常|拖动滑块|按住滑块)/i;
+  // 只认"滑块/人机验证"的强信号，避免把登录框当成验证卡住
   var sliderEl = null;
   try {
-    sliderEl = document.querySelector(".geetest_panel,.geetest_slider,.nc-container,.nc_wrapper,[class*=captcha],[class*=slider],[id*=captcha]");
+    sliderEl = document.querySelector(
+      ".geetest_panel,.geetest_slider,.geetest_radar,.nc-container,.nc_wrapper,.nc_scale," +
+      "[class*=geetest],[id*=geetest],[class*=captcha],[id*=captcha],iframe[src*=captcha]," +
+      "[class*=slider-verify],[class*=verify-slider],[class*=drag-verify]"
+    );
   } catch (e) {}
-  if (sliderEl) res.blocked = true;
-  if (blockedMark.test(bodyText.slice(0, 4000)) || /验证|verify/i.test(document.title || '')) res.blocked = true;
+  var sliderText = /(拖动滑块|滑动验证|滑动滑块|按住滑块|拖动下方滑块|请按住滑块|人机验证|访问过于频繁|当前访问异常)/;
+  if (sliderEl && (sliderEl.offsetParent !== null || sliderEl.getClientRects().length)) res.blocked = true;
+  if (!res.blocked && sliderText.test(bodyText.slice(0, 4000))) res.blocked = true;
   if (!items.length && /(登录后查看|请登录|扫码登录)/.test(bodyText.slice(0, 3000))) res.needLogin = true;
 
   res.diag = D;

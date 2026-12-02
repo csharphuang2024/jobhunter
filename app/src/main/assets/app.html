@@ -439,7 +439,7 @@ function onCollect(d){
 }
 function renderPoolSources(){
   var box = $("#poolSrcChips"); if(!box) return;
-  var src = J("sources") || {};
+  var src = J("sources", {queryKw: S.poolQuery || "", all: (S.poolScope === "all")}) || {};
   var keys = Object.keys(src);
   var total = 0; keys.forEach(function(k){ total += src[k] });
   box.innerHTML = '<button class="chip '+(S.poolSource===""?"on":"")+'" data-src="">全部 '+total+'</button>';
