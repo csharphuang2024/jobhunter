@@ -845,28 +845,54 @@ class Engine(private val ctx: Context) {
     /** 从各站点公开首页抓"热门职位"词条（不依赖本地采集数据） */
     private val HOT_JS =
         "(function(){" +
-        "function tx(el){return ((el&&el.innerText)||'').trim()}" +
-        "var all=[].slice.call(document.querySelectorAll('div,section,a,li'));" +
-        "var box=null;" +
-        "for(var i=0;i<all.length;i++){var t=tx(all[i]);" +
-        "if((t.indexOf('热门职位')>=0||t.indexOf('热门搜索')>=0||t.indexOf('热门岗位')>=0)&&t.length<120){box=all[i];break}}" +
+        "var t=document.body?document.body.innerText:'';" +
+        "var lines=t.split('\\n').map(function(s){return s.trim()}).filter(Boolean);" +
+        "var i=-1;for(var k=0;k<lines.length;k++){if(/热门职位|热门岗位|热门搜索/.test(lines[k])){i=k;break}}" +
         "var out=[];" +
-        "if(box){var p=box.parentElement||box;var s=tx(p);" +
-        "s.split('\n').forEach(function(x){x=x.replace(/热招.*$/,'').trim();" +
-        "if(x&&x.length>=2&&x.length<=14&&x!=='热门职位'&&x!=='热门搜索'&&x!=='热门岗位'&&out.indexOf(x)<0)out.push(x)})}" +
-        "return JSON.stringify(out.slice(0,30))})()"
+        "if(i>=0){for(var k=i+1;k<lines.length&&out.length<20;k++){var s=lines[k];" +
+        "if(/热门企业|热招企业|推荐企业|热门城市|热门行业/.test(s))break;" +
+        "if(s.length>=2&&s.length<=12&&out.indexOf(s)<0)out.push(s)}}" +
+        "if(out.length<3){var as=document.querySelectorAll('a[ka],a[href*=\\\"/job_detail\\\"]');" +
+        "for(var j=0;j<as.length&&out.length<20;j++){var x=(as[j].innerText||'').trim();" +
+        "if(x.length>=2&&x.length<=12&&out.indexOf(x)<0)out.push(x)}}" +
+        "return JSON.stringify(out)})()"
 
     private val EMERGING = Regex(
         "(ai|aigc|大模型|算法|人工智能|数字人|短视频|直播|视频|剪辑|鸿蒙|harmony|智能座舱|自动驾驶|" +
         "机器人|具身|新能源|储能|芯片|半导体|云原生|数据|跨境电商|出海|游戏|三维|动画|虚幻)",
         RegexOption.IGNORE_CASE)
 
+    /** 简单加载一页（等页面完成 + 固定延时），不走岗位解析等待 */
+    private fun loadSimple(url: String, waitMs: Long, cb: () -> Unit) {
+        main.post {
+            try {
+                val w = ensureWeb()
+                var fired = false
+                val guard = Runnable { if (!fired) { fired = true; cb() } }
+                main.postDelayed(guard, waitMs + 12000)
+                w.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url2: String?) {
+                        if (fired) return
+                        main.postDelayed({
+                            if (!fired) { fired = true; main.removeCallbacks(guard); cb() }
+                        }, waitMs)
+                    }
+                    override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
+                        if (!fired) { fired = true; main.removeCallbacks(guard); cb() }
+                    }
+                }
+                w.stopLoading()
+                w.loadUrl(url)
+            } catch (e: Exception) { cb() }
+        }
+    }
+
     fun fetchOnlineHot(cb: (JSONObject) -> Unit) {
         val sites = listOf("https://m.zhipin.com/" to "BOSS直聘", "https://m.zhaopin.com/" to "智联招聘")
         val perSite = ArrayList<Pair<String, List<String>>>()
         fun step(i: Int) {
             if (i >= sites.size) { cb(buildHotJson(perSite)); return }
-            crawl(sites[i].first, false, "", 25000) { _ ->
+            loadSimple(sites[i].first, 3500) {
                 val w = ensureWeb()
                 try {
                     w.evaluateJavascript(HOT_JS) { raw ->
